@@ -1,0 +1,241 @@
+@page "/"
+@using System.Globalization
+@inject AppState State
+
+<style>
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #222; }
+    main { max-width: 1100px; margin: auto; padding: 20px; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .card { background: #fff; border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px #0001; }
+    .card h2 { font-size: 15px; margin: 0 0 10px; }
+    label { display: block; font-size: 13px; margin: 6px 0 2px; color: #555; }
+    input, select { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #ccc; border-radius: 5px; font-size: 14px; }
+    .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+    button { margin: 10px 6px 0 0; padding: 7px 14px; border: 0; border-radius: 5px; background: #2563eb; color: #fff; font-size: 14px; cursor: pointer; }
+    button.red { background: #dc2626; } button.gray { background: #6b7280; }
+    .msg { margin: 0 0 14px; padding: 10px 14px; border-radius: 6px; }
+    .ok { background: #dcfce7; color: #166534; } .err { background: #fee2e2; color: #991b1b; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+    th { background: #f0f2f5; } td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .hint { font-size: 12px; color: #777; }
+</style>
+
+<main>
+    <h1>Quản lý sinh viên — @Svc.Count sinh viên</h1>
+
+    @if (message != null)
+    {
+        <div class="msg @(isError ? "err" : "ok")">@message</div>
+    }
+
+    <div class="grid">
+        @* ---- Thêm / Sửa / Xóa ---- *@
+        <div class="card">
+            <h2>Thêm / Sửa / Xóa</h2>
+            <label>MSSV</label>
+            <input @bind="id" placeholder="SV021" />
+            <label>Họ tên</label>
+            <input @bind="name" placeholder="Nguyễn Văn A" />
+            <label>GPA (0–4)</label>
+            <input @bind="gpa" placeholder="3.4" />
+            <div class="hint">Khi sửa: để trống ô nào thì giữ nguyên giá trị đó.</div>
+            <button @onclick="Insert">Thêm</button>
+            <button @onclick="Update">Sửa</button>
+            @if (confirmDelete)
+            {
+                <button class="red" @onclick="Delete">Xác nhận xóa @id</button>
+                <button class="gray" @onclick="() => confirmDelete = false">Hủy</button>
+            }
+            else
+            {
+                <button class="red" @onclick="AskDelete">Xóa</button>
+            }
+        </div>
+
+        @* ---- Tìm theo MSSV ---- *@
+        <div class="card">
+            <h2>Tìm theo MSSV (bảng băm)</h2>
+            <label>MSSV</label>
+            <input @bind="findId" placeholder="SV001" />
+            <button @onclick="FindById">Tìm</button>
+            <h2 style="margin-top:18px">Tìm theo GPA (cây AVL)</h2>
+            <label>GPA chính xác</label>
+            <input @bind="exactGpa" placeholder="3.45" />
+            <div class="row">
+                <div><label>Từ</label><input @bind="lowGpa" placeholder="0" /></div>
+                <div><label>Đến</label><input @bind="highGpa" placeholder="4" /></div>
+            </div>
+            <button @onclick="FindExact">Tìm chính xác</button>
+            <button @onclick="FindRange">Tìm khoảng</button>
+        </div>
+
+        @* ---- Gợi ý tên ---- *@
+        <div class="card">
+            <h2>Gợi ý tên (Trie)</h2>
+            <label>Gõ tiền tố tên</label>
+            <input value="@prefix" @oninput="OnPrefix" placeholder="ng" />
+            @if (suggestions.Length > 0)
+            {
+                <table>
+                    @foreach (var s in suggestions)
+                    {
+                        <tr @onclick="() => Pick(s)" style="cursor:pointer"><td>@s.HoTen</td><td>@s.Mssv</td><td class="num">@Fmt(s.Gpa)</td></tr>
+                    }
+                </table>
+            }
+            else if (prefix.Length > 0)
+            {
+                <div class="hint">Không có gợi ý.</div>
+            }
+        </div>
+    </div>
+
+    @* ---- Kết quả / danh sách ---- *@
+    <div class="card" style="margin-top:14px">
+        <div class="row" style="align-items:center">
+            <h2 style="margin:0">@resultTitle (@rows.Count)</h2>
+            <div style="flex:0 0 220px">
+                <select value="@sortBy" @onchange="ChangeSort">
+                    <option value="id">Sắp theo MSSV</option>
+                    <option value="name">Sắp theo tên</option>
+                    <option value="gpa">Sắp theo GPA</option>
+                </select>
+            </div>
+            <div style="flex:0 0 auto"><button style="margin:0" @onclick="ShowAll">Hiện tất cả</button></div>
+        </div>
+        <table style="margin-top:10px">
+            <tr><th>MSSV</th><th>Họ tên</th><th class="num">GPA</th><th class="num">Hạng</th></tr>
+            @foreach (var s in rows)
+            {
+                <tr @onclick="() => Pick(s)" style="cursor:pointer">
+                    <td>@s.Mssv</td><td>@s.HoTen</td><td class="num">@Fmt(s.Gpa)</td><td class="num">@Svc.GetRank(s.Mssv)</td>
+                </tr>
+            }
+        </table>
+        <div class="hint">Bấm vào một dòng để điền sẵn vào ô Thêm / Sửa / Xóa.</div>
+    </div>
+</main>
+
+@code {
+    private StudentService Svc => State.Service;
+
+    // Ô nhập
+    private string id = "", name = "", gpa = "";
+    private string findId = "", exactGpa = "", lowGpa = "", highGpa = "";
+    private string prefix = "";
+    private string sortBy = "id";
+
+    // Trạng thái hiển thị
+    private List<Student> rows = new();
+    private string resultTitle = "Danh sách";
+    private Student[] suggestions = [];
+    private string? message;
+    private bool isError, confirmDelete;
+
+    protected override void OnInitialized() => ShowAll();
+
+    private void Insert() => Run(() =>
+    {
+        var s = Svc.Insert(id, name, ParseGpa(gpa, "GPA") ?? throw new ArgumentException("Hãy nhập GPA."));
+        State.Save();
+        ShowAll();
+        return $"Đã thêm: {s.Mssv} | {s.HoTen} | {Fmt(s.Gpa)}";
+    });
+
+    private void Update() => Run(() =>
+    {
+        var s = Svc.Update(id, string.IsNullOrWhiteSpace(name) ? null : name, ParseGpa(gpa, "GPA"));
+        State.Save();
+        ShowAll();
+        return $"Đã sửa: {s.Mssv} | {s.HoTen} | {Fmt(s.Gpa)}";
+    });
+
+    private void AskDelete()
+    {
+        if (string.IsNullOrWhiteSpace(id)) { Fail("Hãy nhập MSSV cần xóa."); return; }
+        confirmDelete = true;
+    }
+
+    private void Delete() => Run(() =>
+    {
+        confirmDelete = false;
+        var s = Svc.Delete(id);
+        State.Save();
+        ShowAll();
+        return $"Đã xóa: {s.Mssv} | {s.HoTen}";
+    });
+
+    private void FindById() => Run(() =>
+    {
+        var s = Svc.FindById(findId);
+        Show($"Kết quả tìm MSSV \"{findId}\"", s == null ? [] : [s]);
+        return s == null ? $"Không tìm thấy MSSV {findId}." : $"Tìm thấy {s.HoTen}, hạng {Svc.GetRank(s.Mssv)} theo GPA.";
+    });
+
+    private void FindExact() => Run(() =>
+    {
+        var g = ParseGpa(exactGpa, "GPA chính xác") ?? throw new ArgumentException("Hãy nhập GPA chính xác.");
+        Show($"GPA = {Fmt(g)}", Svc.FindByGpa(gpa: g));
+        return $"Có {rows.Count} sinh viên GPA = {Fmt(g)}.";
+    });
+
+    private void FindRange() => Run(() =>
+    {
+        double? lo = ParseGpa(lowGpa, "Từ"), hi = ParseGpa(highGpa, "Đến");
+        Show($"GPA trong [{Fmt(lo ?? 0)}, {Fmt(hi ?? 4)}]", Svc.FindByGpa(low: lo, high: hi));
+        return $"Có {rows.Count} sinh viên trong khoảng.";
+    });
+
+    private void OnPrefix(ChangeEventArgs e)
+    {
+        prefix = e.Value?.ToString() ?? "";
+        suggestions = prefix.Trim().Length == 0 ? [] : Svc.SuggestNames(prefix);
+    }
+
+
+    private void ChangeSort(ChangeEventArgs e)
+    {
+        sortBy = e.Value?.ToString() ?? "id";
+        ShowAll();
+    }
+
+    private void ShowAll() => Show("Danh sách", Svc.ListAll(sortBy));
+
+    private void Show(string title, List<Student> list)
+    {
+        resultTitle = title;
+        rows = list;
+    }
+
+    // Bấm vào dòng: điền sẵn dữ liệu sinh viên vào form
+    private void Pick(Student s)
+    {
+        (id, name, gpa) = (s.Mssv, s.HoTen, Fmt(s.Gpa));
+        confirmDelete = false;
+    }
+
+    // Chạy một thao tác, bắt lỗi nghiệp vụ và hiện thông báo thay vì làm sập trang
+    private void Run(Func<string> action)
+    {
+        try { message = action(); isError = false; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            Fail(e.Message);
+        }
+        if (prefix.Trim().Length > 0) suggestions = Svc.SuggestNames(prefix); // cập nhật gợi ý theo dữ liệu mới
+    }
+
+    private void Fail(string msg) { message = msg; isError = true; }
+
+    // Nhận cả "3.4" và "3,4"; ô trống -> null
+    private static double? ParseGpa(string text, string field)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return v;
+        throw new FormatException($"{field} không phải là số: \"{text}\".");
+    }
+
+    private static string Fmt(double g) => g.ToString("0.00", CultureInfo.InvariantCulture);
+}

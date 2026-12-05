@@ -1,0 +1,22 @@
+[
+  { "mssv": "SV001", "hoTen": "Nguyễn Văn An", "gpa": 3.45 },
+  { "mssv": "SV002", "hoTen": "Trần Thị Bích", "gpa": 3.80 },
+  { "mssv": "SV003", "hoTen": "Lê Hoàng Anh", "gpa": 2.95 },
+  { "mssv": "SV004", "hoTen": "Phạm Minh Châu", "gpa": 3.45 },
+  { "mssv": "SV005", "hoTen": "Hoàng Đức Duy", "gpa": 2.10 },
+  { "mssv": "SV006", "hoTen": "Vũ Thị Hà", "gpa": 3.92 },
+  { "mssv": "SV007", "hoTen": "Đặng Quốc Huy", "gpa": 1.85 },
+  { "mssv": "SV008", "hoTen": "Bùi Thu Hương", "gpa": 3.10 },
+  { "mssv": "SV009", "hoTen": "Đỗ Gia Khánh", "gpa": 2.75 },
+  { "mssv": "SV010", "hoTen": "Ngô Thị Lan", "gpa": 3.60 },
+  { "mssv": "SV011", "hoTen": "Dương Văn Long", "gpa": 2.40 },
+  { "mssv": "SV012", "hoTen": "Lý Ngọc Mai", "gpa": 3.25 },
+  { "mssv": "SV013", "hoTen": "Nguyễn Thị Ngọc Anh", "gpa": 4.00 },
+  { "mssv": "SV014", "hoTen": "Trịnh Công Nam", "gpa": 0.95 },
+  { "mssv": "SV015", "hoTen": "Phan Thanh Phong", "gpa": 2.95 },
+  { "mssv": "SV016", "hoTen": "Hồ Bảo Quyên", "gpa": 3.70 },
+  { "mssv": "SV017", "hoTen": "Mai Xuân Sơn", "gpa": 2.20 },
+  { "mssv": "SV018", "hoTen": "Châu Minh Tâm", "gpa": 3.10 },
+  { "mssv": "SV019", "hoTen": "Tạ Quang Trung", "gpa": 1.50 },
+  { "mssv": "SV020", "hoTen": "Lâm Thảo Vy", "gpa": 3.55 }
+]

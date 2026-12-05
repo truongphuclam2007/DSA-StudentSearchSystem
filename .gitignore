@@ -424,3 +424,13 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# ---- Không cần để clone & chạy app ----
+Claude.md
+CLAUDE.md
+khai_bao_AI.txt
+Benchmarks/
+docs/
+results/
+# dữ liệu UI tự lưu lúc chạy
+UI/students.json
