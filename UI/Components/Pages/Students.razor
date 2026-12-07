@@ -244,34 +244,45 @@
             case Modal.Import:
                 <h2 id="dialog-title" class="dialog-title">Import CSV</h2>
                 <div class="import-modes" role="radiogroup" aria-label="Import mode">
-                    <button role="radio" aria-checked="@(csvMode == ImportMode.Merge)" class="@(csvMode == ImportMode.Merge ? "on" : null)" @onclick="() => SetCsvMode(ImportMode.Merge)">
+                    <button role="radio" aria-checked="@(csvMode == ImportMode.Merge)" class="@(csvMode == ImportMode.Merge ? "on" : null)" @onclick="() => SetCsvMode(ImportMode.Merge)" disabled="@(csvBusy != null)">
                         <b>Merge</b><span>Add new SIDs, update existing ones, keep everyone else.</span>
                     </button>
-                    <button role="radio" aria-checked="@(csvMode == ImportMode.Replace)" class="@(csvMode == ImportMode.Replace ? "on" : null)" @onclick="() => SetCsvMode(ImportMode.Replace)">
+                    <button role="radio" aria-checked="@(csvMode == ImportMode.Replace)" class="@(csvMode == ImportMode.Replace ? "on" : null)" @onclick="() => SetCsvMode(ImportMode.Replace)" disabled="@(csvBusy != null)">
                         <b>Replace</b><span>The file becomes the whole list. Students not in it are removed.</span>
                     </button>
                 </div>
-                <div class="dropzone @(csvParsed != null ? "has-file" : null)">
-                    <InputFile OnChange="OnCsvSelected" accept=".csv,.txt" aria-label="Choose a CSV file" />
-                    <Icon Name="file" />
-                    @if (csvParsed != null)
+                <div class="dropzone @(csvParsed != null && csvBusy == null ? "has-file" : null) @(csvBusy != null ? "busy" : null)">
+                    <InputFile OnChange="OnCsvSelected" accept=".csv,.txt" aria-label="Choose a CSV file" disabled="@(csvBusy != null)" />
+                    @if (csvBusy != null)
                     {
+                        <span class="spinner" aria-hidden="true"></span>
+                        <b role="status" aria-live="polite">Loading...</b>
+                        <span>@csvBusy</span>
+                    }
+                    else if (csvParsed != null)
+                    {
+                        <Icon Name="file" />
                         <b>@csvFileName</b>
                         <span>@csvParsed.Incoming.Count valid rows, @csvParsed.Skipped.Count with errors. Choose another file to change it.</span>
                     }
                     else
                     {
+                        <Icon Name="file" />
                         <b>Choose a CSV file or drop it here</b>
                         <span>Columns: SID, name, GPA, major (optional). Comma, semicolon or tab separated.</span>
                     }
                 </div>
-                @if (csvParsed != null && csvParsed.Skipped.Count > 0)
+                @if (csvBusy == null && csvParsed != null && csvParsed.Skipped.Count > 0)
                 {
                     <ul class="skipped" aria-label="Rows skipped">
-                        @foreach (var line in csvParsed.Skipped) { <li>@line</li> }
+                        @for (int i = 0; i < Math.Min(csvParsed.Skipped.Count, MaxSkippedShown); i++) { <li>@csvParsed.Skipped[i]</li> }
+                        @if (csvParsed.Skipped.Count > MaxSkippedShown)
+                        {
+                            <li class="more">and @(csvParsed.Skipped.Count - MaxSkippedShown) more rows with errors</li>
+                        }
                     </ul>
                 }
-                @if (replacePreview != null)
+                @if (replacePreview != null && csvBusy == null)
                 {
                     <p class="replace-preview">
                         Replacing <b>@Svc.Count</b> students with <b>@replacePreview.Service.Count</b> from the file:
@@ -281,8 +292,8 @@
                 }
                 @if (formError != null) { <p class="form-error" role="alert">@formError</p> }
                 <div class="dialog-actions">
-                    <button class="btn-solid gray" @onclick="CloseModal">Cancel</button>
-                    <button class="btn-solid @(csvMode == ImportMode.Replace ? "red" : "green")" @onclick="RunImport" disabled="@(csvParsed == null || csvParsed.Incoming.Count == 0)">
+                    <button class="btn-solid gray" @onclick="CloseModal" disabled="@(csvBusy != null)">Cancel</button>
+                    <button class="btn-solid @(csvMode == ImportMode.Replace ? "red" : "green")" @onclick="RunImport" disabled="@(csvBusy != null || csvParsed == null || csvParsed.Incoming.Count == 0)">
                         @(csvMode == ImportMode.Replace ? "Replace list" : "Import")
                     </button>
                 </div>
@@ -329,6 +340,8 @@
     private CsvParseResult? csvParsed;
     private CsvImportResult? replacePreview;
     private const long MaxCsvBytes = 50 * 1024 * 1024; // 50 MB ≈ 1 triệu dòng
+    private const int MaxSkippedShown = 50;             // file lớn có thể có rất nhiều dòng lỗi
+    private string? csvBusy;                            // != null: đang đọc / nhập, hiện "Loading..." kèm mô tả
 
     // Thông báo
     private string? toast;
@@ -503,6 +516,7 @@
 
     private void CloseModal()
     {
+        if (csvBusy != null) return;   // đang đọc / nhập CSV: chờ xong mới đóng được
         modal = Modal.None;
         formError = null;
         replacePreview = null;
@@ -570,10 +584,14 @@
         modal = Modal.Import;
     }
 
-    private void SetCsvMode(ImportMode m)
+    private async Task SetCsvMode(ImportMode m)
     {
+        if (csvBusy != null || csvMode == m) return;
         csvMode = m;
-        UpdateReplacePreview();
+        if (m == ImportMode.Replace && csvParsed != null && csvParsed.Incoming.Count > 0)
+            await RunBusy("Comparing the file with the current list", () => UpdateReplacePreview());
+        else
+            replacePreview = null;
     }
 
     private async Task OnCsvSelected(InputFileChangeEventArgs e)
@@ -583,16 +601,35 @@
         try
         {
             if (e.File.Size > MaxCsvBytes) throw new ArgumentException($"The file is larger than {MaxCsvBytes / 1024 / 1024} MB.");
+            csvBusy = $"Uploading {csvFileName}";
+            StateHasChanged();
             using var buffer = new MemoryStream();
             await using (var stream = e.File.OpenReadStream(MaxCsvBytes)) await stream.CopyToAsync(buffer);
-            csvParsed = CsvImport.Parse(CsvImport.Decode(buffer.ToArray()));
-            if (csvParsed.Incoming.Count == 0) formError = "This file has no valid rows. Check the columns: SID, name, GPA.";
-            UpdateReplacePreview();
+            byte[] bytes = buffer.ToArray();
+            await RunBusy($"Reading {csvFileName}", () =>
+            {
+                csvParsed = CsvImport.Parse(CsvImport.Decode(bytes));
+                UpdateReplacePreview();
+            });
+            if (csvParsed is { Incoming.Count: 0 }) formError = "This file has no valid rows. Check the columns: SID, name, GPA.";
         }
         catch (Exception ex) when (ex is ArgumentException or IOException)
         {
             formError = $"Could not read {csvFileName}: {ex.Message}";
         }
+        finally { csvBusy = null; }
+    }
+
+    /// <summary>
+    /// Hiện "Loading..." rồi chạy việc nặng trên luồng nền, để trang vẽ được thông báo
+    /// thay vì đứng im (file 50 MB mất cỡ 20 giây mỗi bước).
+    /// </summary>
+    private async Task RunBusy(string what, Action work)
+    {
+        csvBusy = what;
+        StateHasChanged();
+        try { await Task.Run(work); }
+        finally { csvBusy = null; }
     }
 
     // Chế độ thay thế: tính trước số liệu (không sửa danh sách hiện tại) để người dùng xem lại.
@@ -603,12 +640,15 @@
         replacePreview = CsvImport.Apply(Svc, csvParsed, ImportMode.Replace);
     }
 
-    private void RunImport()
+    private async Task RunImport()
     {
-        if (csvParsed == null || csvParsed.Incoming.Count == 0) return;
+        if (csvBusy != null || csvParsed == null || csvParsed.Incoming.Count == 0) return;
+        var parsed = csvParsed;
         try
         {
-            var r = State.ImportCsv(csvParsed, csvMode);
+            CsvImportResult? result = null;
+            await RunBusy($"Importing {parsed.Incoming.Count:N0} students", () => result = State.ImportCsv(parsed, csvMode));
+            var r = result!;
             string removed = r.Mode == ImportMode.Replace ? $", {r.Removed} removed" : "";
             string skipped = r.Skipped.Count > 0 ? $", {r.Skipped.Count} rows skipped" : "";
             CloseModal();

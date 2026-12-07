@@ -383,6 +383,14 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .dropzone.has-file { border-style: solid; border-color: var(--success); }
 .dropzone input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .dropzone .icon { font-size: 38px; color: var(--red); }
+.dropzone.busy { border-style: solid; border-color: var(--navy); background: #f3f4fa; cursor: progress; }
+.dropzone.busy input[type=file] { cursor: progress; }
+.dropzone .spinner {
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 5px solid #d9dcea; border-top-color: var(--red);
+    animation: spin .8s linear infinite;
+}
+.skipped li.more { list-style: none; margin-left: -16px; font-weight: 700; }
 .dropzone b { font: 400 24px/1.2 var(--display); color: var(--ink); }
 .dropzone span { font-size: 13px; }
 .skipped { margin: 12px 0 0; padding: 10px 14px 10px 30px; max-height: 130px; overflow-y: auto; border-radius: 12px; background: #fdecec; color: var(--red-dark); font-size: 13px; }
@@ -403,6 +411,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .toast.err { background: var(--red); box-shadow: 0 14px 0 rgba(184, 40, 41, .45); }
 
 @keyframes fade { from { opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, -46%) scale(.97); } }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 24px); } }
 
@@ -435,4 +444,5 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+    .dropzone .spinner { animation: spin 2.4s linear infinite !important; } /* vẫn cần thấy là đang chạy, chỉ quay chậm */
 }
