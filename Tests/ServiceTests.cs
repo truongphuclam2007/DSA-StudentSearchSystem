@@ -44,7 +44,8 @@ public class ServiceTests
         var s = Seed.Service();
         Assert.Throws<InvalidOperationException>(() => s.Insert(id, "Trùng", 1));
         Assert.Equal(20, s.Count);
-        Assert.Empty(s.SuggestNames("trùng"));
+        // "trùng" giờ khớp cả "Tạ Quang Trung" (tìm không dấu) -> chỉ kiểm tra không có ai tên "Trùng"
+        Assert.DoesNotContain(s.SuggestNames("trùng", 100), x => x.HoTen == "Trùng");
         Assert.Empty(s.FindByGpa(gpa: 1));
     }
 
@@ -175,8 +176,8 @@ public class ServiceTests
     {
         var r = Seed.Service().FindByGpa(low: double.IsNaN(low) ? null : low, high: double.IsNaN(high) ? null : high);
         Assert.Equal(expected, r.Count);
-        // sắp theo GPA rồi tên
-        Assert.Equal(r.OrderBy(s => s.Gpa).ThenBy(s => s.HoTen, StringComparer.OrdinalIgnoreCase), r);
+        // sắp theo GPA GIẢM DẦN rồi theo tên (kiểu Việt Nam)
+        Assert.Equal(r.OrderByDescending(s => s.Gpa).ThenBy(s => s, Comparer<Student>.Create(StudentService.CompareByName)), r);
     }
 
     [Theory]
@@ -216,8 +217,9 @@ public class ServiceTests
         var expected = sortBy switch
         {
             "id" => r.OrderBy(s => s.Mssv, StringComparer.Ordinal),
-            "name" => r.OrderBy(s => s.HoTen, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Mssv, StringComparer.Ordinal),
-            _ => r.OrderBy(s => s.Gpa).ThenBy(s => s.Mssv, StringComparer.Ordinal),
+            "name" => r.OrderBy(s => s, Comparer<Student>.Create(StudentService.CompareByName)),
+            // GPA giảm dần; cùng GPA thì MSSV lớn hơn đứng trước — đúng thứ tự hạng của cây (GPA, MSSV)
+            _ => r.OrderByDescending(s => s.Gpa).ThenByDescending(s => s.Mssv, StringComparer.Ordinal),
         };
         Assert.Equal(expected, r);
     }

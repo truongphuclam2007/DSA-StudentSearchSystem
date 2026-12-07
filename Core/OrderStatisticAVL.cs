@@ -135,19 +135,37 @@ public class OrderStatisticAvl
     public int CountInRange(double a, double b) => a > b ? 0 : CountLess(b, inclusive: true) - CountLess(a, inclusive: false);
 
     /// <summary>Sinh viên có đúng GPA này = khoảng [gpa, gpa]. O(log n + k).</summary>
-    public List<Student> FindExact(double gpa) => FindRange(gpa, gpa);
+    public DynamicArray<Student> FindExact(double gpa) => FindRange(gpa, gpa);
 
     /// <summary>Sinh viên có GPA trong [low, high], tăng dần. O(log n + k).</summary>
-    public List<Student> FindRange(double low, double high)
+    public DynamicArray<Student> FindRange(double low, double high)
     {
-        var result = new List<Student>();
+        var result = new DynamicArray<Student>();
         // Làm tròn 2 chữ số để 3.0999999 được coi là 3.1, khớp với dữ liệu đã lưu.
         Collect(_root, Student.RoundGpa(low), Student.RoundGpa(high), result);
         return result;
     }
 
     /// <summary>Duyệt trung thứ tự (trái - nút - phải) => GPA tăng dần. O(n).</summary>
-    public List<Student> InOrder() => FindRange(double.MinValue, double.MaxValue);
+    public DynamicArray<Student> InOrder() => FindRange(double.MinValue, double.MaxValue);
+
+    /// <summary>
+    /// Duyệt trung thứ tự NGƯỢC (phải - nút - trái) => GPA giảm dần, đúng thứ tự hạng
+    /// 1, 2, 3, ... (khớp GetRank). Không cần sắp lại. O(n).
+    /// </summary>
+    public DynamicArray<Student> InOrderDescending() => TopK(int.MaxValue);
+
+    /// <summary>
+    /// k sinh viên GPA cao nhất (hạng 1..k). Duyệt ngược và DỪNG khi đủ k phần tử:
+    /// O(log n + k) thay vì O(n). k ≥ Count thì trả về tất cả.
+    /// </summary>
+    public DynamicArray<Student> TopK(int k)
+    {
+        if (k < 0) throw new ArgumentOutOfRangeException(nameof(k), "k phải ≥ 0.");
+        var result = new DynamicArray<Student>();
+        CollectDescending(_root, k, result);
+        return result;
+    }
 
     /// <summary>Chiều cao của cây (dùng cho test).</summary>
     public int Height => H(_root);
@@ -278,12 +296,21 @@ public class OrderStatisticAvl
     //   - Chỉ xuống trái nếu GPA nút ≥ low (bên trái có thể còn giá trị ≥ low).
     //   - Chỉ xuống phải nếu GPA nút ≤ high.
     // Nhờ vậy các cây con nằm hẳn ngoài khoảng bị bỏ qua => O(log n + k).
-    private static void Collect(Node? n, double low, double high, List<Student> result)
+    private static void Collect(Node? n, double low, double high, DynamicArray<Student> result)
     {
         if (n == null) return;
         if (n.Key.Gpa >= low) Collect(n.Left, low, high, result);
         if (n.Key.Gpa >= low && n.Key.Gpa <= high) result.Add(n.Value);
         if (n.Key.Gpa <= high) Collect(n.Right, low, high, result);
+    }
+
+    // Duyệt ngược (phải - nút - trái), dừng ngay khi đã đủ k phần tử.
+    private static void CollectDescending(Node? n, int k, DynamicArray<Student> result)
+    {
+        if (n == null || result.Count >= k) return;
+        CollectDescending(n.Right, k, result);
+        if (result.Count < k) result.Add(n.Value);
+        CollectDescending(n.Left, k, result);
     }
 
     // Kiểm tra toàn bộ bất biến của cây (chỉ dùng cho test):

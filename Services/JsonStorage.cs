@@ -3,7 +3,7 @@
 // Khi nạp KHÔNG ghi thẳng vào các chỉ mục mà gọi StudentService.Insert cho từng
 // dòng, để dữ liệu được kiểm tra và ba chỉ mục được dựng lại đồng bộ.
 using System.Text.Json;
-using StudentIndex.Models;
+using StudentIndex.Core;
 namespace StudentIndex.Services;
 
 /// <summary>Lưu / nạp danh sách sinh viên dạng JSON.</summary>
@@ -20,20 +20,22 @@ public static class JsonStorage
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // giữ dấu tiếng Việt
     };
 
-    /// <summary>Ghi toàn bộ sinh viên ra file.</summary>
+    /// <summary>Ghi toàn bộ sinh viên ra file (theo thứ tự MSSV).</summary>
     public static void Save(StudentService service, string path)
     {
-        var rows = service.ListAll().Select(s => new Row(s.Mssv, s.HoTen, s.Gpa));
+        var all = service.ListAll();
+        var rows = new Row[all.Count];
+        for (int i = 0; i < all.Count; i++) rows[i] = new Row(all[i].Mssv, all[i].HoTen, all[i].Gpa);
         File.WriteAllText(path, JsonSerializer.Serialize(rows, Options));
     }
 
     /// <summary>Nạp file, dựng lại 3 chỉ mục qua Insert. Dòng lỗi bị bỏ qua và báo trong Skipped.</summary>
-    public static (StudentService Service, List<string> Skipped) Load(string path)
+    public static (StudentService Service, DynamicArray<string> Skipped) Load(string path)
     {
         var service = new StudentService();
-        var skipped = new List<string>();
-        var rows = JsonSerializer.Deserialize<List<Row>>(File.ReadAllText(path), Options) ?? [];
-        for (int i = 0; i < rows.Count; i++)
+        var skipped = new DynamicArray<string>();
+        var rows = JsonSerializer.Deserialize<Row[]>(File.ReadAllText(path), Options) ?? [];
+        for (int i = 0; i < rows.Length; i++)
         {
             try { service.Insert(rows[i].Mssv ?? "", rows[i].HoTen ?? "", rows[i].Gpa); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
