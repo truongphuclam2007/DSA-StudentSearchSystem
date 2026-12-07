@@ -328,7 +328,7 @@
     private string csvFileName = "";
     private CsvParseResult? csvParsed;
     private CsvImportResult? replacePreview;
-    private const long MaxCsvBytes = 5 * 1024 * 1024;
+    private const long MaxCsvBytes = 50 * 1024 * 1024; // 50 MB ≈ 1 triệu dòng
 
     // Thông báo
     private string? toast;
