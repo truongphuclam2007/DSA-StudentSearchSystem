@@ -149,10 +149,10 @@ public class AvlTests
 
     // ---- GetRank / SelectKth ----
     [Theory]
-    [InlineData("SV013", 4.00, 1)] [InlineData("SV006", 3.92, 2)] [InlineData("SV002", 3.80, 3)]
-    [InlineData("SV004", 3.45, 7)] [InlineData("SV001", 3.45, 8)] [InlineData("SV018", 3.10, 10)]
-    [InlineData("SV008", 3.10, 11)] [InlineData("SV015", 2.95, 12)] [InlineData("SV003", 2.95, 13)]
-    [InlineData("SV014", 0.95, 20)]
+    [InlineData("DH250013", 4.00, 1)] [InlineData("DH250006", 3.92, 2)] [InlineData("DH250002", 3.80, 3)]
+    [InlineData("DH250004", 3.45, 7)] [InlineData("DH250001", 3.45, 8)] [InlineData("DH250018", 3.10, 10)]
+    [InlineData("DH250008", 3.10, 11)] [InlineData("DH250015", 2.95, 12)] [InlineData("DH250003", 2.95, 13)]
+    [InlineData("DH250014", 0.95, 20)]
     public void RankAndSelectOnSeed(string id, double gpa, int rank)
     {
         var t = Seed.Avl();

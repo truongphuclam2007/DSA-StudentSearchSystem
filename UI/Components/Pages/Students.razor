@@ -64,7 +64,7 @@
             <div class="finder finder-sid">
                 <label for="q-sid">Search by <span>SID</span></label>
                 <div class="finder-row">
-                    <input id="q-sid" @bind="sidQuery" @bind:event="oninput" @onkeydown="e => OnEnter(e, FindSid)" placeholder="e.g. SV001" autocomplete="off" />
+                    <input id="q-sid" @bind="sidQuery" @bind:event="oninput" @onkeydown="e => OnEnter(e, FindSid)" placeholder="e.g. DH250001" autocomplete="off" />
                     <button @onclick="FindSid">Find</button>
                 </div>
             </div>
@@ -220,7 +220,7 @@
                 <h2 id="dialog-title" class="dialog-title">@(modal == Modal.Add ? "Add student" : "Edit information")</h2>
                 <div class="form">
                     <label for="f-sid">Student ID (SID) <em>*</em></label>
-                    <input id="f-sid" @bind="fSid" disabled="@(modal == Modal.Edit)" placeholder="SV021" autocomplete="off" />
+                    <input id="f-sid" @bind="fSid" disabled="@(modal == Modal.Edit)" placeholder="DH250021" autocomplete="off" />
                     <label for="f-name">Student name <em>*</em></label>
                     <input id="f-name" @bind="fName" placeholder="Nguyễn Văn An" autocomplete="off" />
                     <div class="form-row">

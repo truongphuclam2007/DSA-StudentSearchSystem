@@ -5,15 +5,15 @@ public class TrieTests
 {
     // ---- Gợi ý theo tiền tố trên dữ liệu mẫu (so tập kết quả) ----
     [Theory]
-    [InlineData("trần", "SV002")]
-    [InlineData("nguyễn", "SV001,SV013")]
-    [InlineData("an", "SV001,SV003,SV013")]   // từ "an" và "anh"
-    [InlineData("anh", "SV003,SV013")]
-    [InlineData("hoàng", "SV003,SV005")]      // từ giữa + họ
-    [InlineData("thị", "SV002,SV006,SV010,SV013")]
-    [InlineData("mai", "SV012,SV017")]
-    [InlineData("vy", "SV020")]
-    [InlineData("lâm thảo", "SV020")]
+    [InlineData("trần", "DH250002")]
+    [InlineData("nguyễn", "DH250001,DH250013")]
+    [InlineData("an", "DH250001,DH250003,DH250013")]   // từ "an" và "anh"
+    [InlineData("anh", "DH250003,DH250013")]
+    [InlineData("hoàng", "DH250003,DH250005")]      // từ giữa + họ
+    [InlineData("thị", "DH250002,DH250006,DH250010,DH250013")]
+    [InlineData("mai", "DH250012,DH250017")]
+    [InlineData("vy", "DH250020")]
+    [InlineData("lâm thảo", "DH250020")]
     [InlineData("zzz", "")]
     [InlineData("nguyễn văn an x", "")]
     public void PrefixOnSeed(string prefix, string expectedCsv)
@@ -30,8 +30,8 @@ public class TrieTests
     public void CaseInsensitive(string prefix)
     {
         var ids = Seed.Trie(out _).SearchByPrefix(prefix, 100).Select(s => s.Mssv).ToHashSet();
-        Assert.Contains("SV001", ids);
-        Assert.Contains("SV013", ids);
+        Assert.Contains("DH250001", ids);
+        Assert.Contains("DH250013", ids);
     }
 
     // ---- Giới hạn số kết quả ----

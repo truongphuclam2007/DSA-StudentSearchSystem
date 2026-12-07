@@ -7,16 +7,16 @@ public static class Seed
 {
     public static readonly (string Id, string Name, double Gpa)[] Rows =
     [
-        ("SV001", "Nguyễn Văn An", 3.45), ("SV002", "Trần Thị Bích", 3.80),
-        ("SV003", "Lê Hoàng Anh", 2.95), ("SV004", "Phạm Minh Châu", 3.45),
-        ("SV005", "Hoàng Đức Duy", 2.10), ("SV006", "Vũ Thị Hà", 3.92),
-        ("SV007", "Đặng Quốc Huy", 1.85), ("SV008", "Bùi Thu Hương", 3.10),
-        ("SV009", "Đỗ Gia Khánh", 2.75), ("SV010", "Ngô Thị Lan", 3.60),
-        ("SV011", "Dương Văn Long", 2.40), ("SV012", "Lý Ngọc Mai", 3.25),
-        ("SV013", "Nguyễn Thị Ngọc Anh", 4.00), ("SV014", "Trịnh Công Nam", 0.95),
-        ("SV015", "Phan Thanh Phong", 2.95), ("SV016", "Hồ Bảo Quyên", 3.70),
-        ("SV017", "Mai Xuân Sơn", 2.20), ("SV018", "Châu Minh Tâm", 3.10),
-        ("SV019", "Tạ Quang Trung", 1.50), ("SV020", "Lâm Thảo Vy", 3.55),
+        ("DH250001", "Nguyễn Văn An", 3.45), ("DH250002", "Trần Thị Bích", 3.80),
+        ("DH250003", "Lê Hoàng Anh", 2.95), ("DH250004", "Phạm Minh Châu", 3.45),
+        ("DH250005", "Hoàng Đức Duy", 2.10), ("DH250006", "Vũ Thị Hà", 3.92),
+        ("DH250007", "Đặng Quốc Huy", 1.85), ("DH250008", "Bùi Thu Hương", 3.10),
+        ("DH250009", "Đỗ Gia Khánh", 2.75), ("DH250010", "Ngô Thị Lan", 3.60),
+        ("DH250011", "Dương Văn Long", 2.40), ("DH250012", "Lý Ngọc Mai", 3.25),
+        ("DH250013", "Nguyễn Thị Ngọc Anh", 4.00), ("DH250014", "Trịnh Công Nam", 0.95),
+        ("DH250015", "Phan Thanh Phong", 2.95), ("DH250016", "Hồ Bảo Quyên", 3.70),
+        ("DH250017", "Mai Xuân Sơn", 2.20), ("DH250018", "Châu Minh Tâm", 3.10),
+        ("DH250019", "Tạ Quang Trung", 1.50), ("DH250020", "Lâm Thảo Vy", 3.55),
     ];
 
     public static List<Student> Students() => Rows.Select(r => new Student(r.Id, r.Name, r.Gpa)).ToList();

@@ -5,9 +5,9 @@ public class ServiceTests
 {
     // ---- Validation: dữ liệu sai bị từ chối ----
     [Theory]
-    [InlineData("", "An", 3.0)] [InlineData("   ", "An", 3.0)] [InlineData("SV1", "", 3.0)] [InlineData("SV1", "   ", 3.0)]
-    [InlineData("SV1", "An", -0.01)] [InlineData("SV1", "An", 4.01)] [InlineData("SV1", "An", 100)] [InlineData("SV1", "An", -5)]
-    [InlineData("SV1", "An", double.NaN)] [InlineData("SV1", "An", double.PositiveInfinity)]
+    [InlineData("", "An", 3.0)] [InlineData("   ", "An", 3.0)] [InlineData("DH2501", "", 3.0)] [InlineData("DH2501", "   ", 3.0)]
+    [InlineData("DH2501", "An", -0.01)] [InlineData("DH2501", "An", 4.01)] [InlineData("DH2501", "An", 100)] [InlineData("DH2501", "An", -5)]
+    [InlineData("DH2501", "An", double.NaN)] [InlineData("DH2501", "An", double.PositiveInfinity)]
     public void InsertInvalidThrows(string id, string name, double gpa)
     {
         var s = new StudentService();
@@ -17,16 +17,16 @@ public class ServiceTests
 
     // ---- Validation: chuẩn hóa tên, MSSV và GPA ----
     [Theory]
-    [InlineData(" SV1 ", "  An  ", 3.0, "SV1", "An", 3.0)]
-    [InlineData("SV1", "Nguyễn   Văn  An", 3.0, "SV1", "Nguyễn Văn An", 3.0)]
-    [InlineData("SV1", "\tAn\tBình ", 3.0, "SV1", "An Bình", 3.0)]
-    [InlineData("SV1", "An", 3.456, "SV1", "An", 3.46)]
-    [InlineData("SV1", "An", 3.454, "SV1", "An", 3.45)]
-    [InlineData("SV1", "An", 3.0999999, "SV1", "An", 3.1)]
-    [InlineData("SV1", "An", 0.0, "SV1", "An", 0.0)]
-    [InlineData("SV1", "An", 4.0, "SV1", "An", 4.0)]
-    [InlineData("SV1", "An", 2.005, "SV1", "An", 2.01)]
-    [InlineData("SV1", "an", 1.0, "SV1", "an", 1.0)]
+    [InlineData(" DH2501 ", "  An  ", 3.0, "DH2501", "An", 3.0)]
+    [InlineData("DH2501", "Nguyễn   Văn  An", 3.0, "DH2501", "Nguyễn Văn An", 3.0)]
+    [InlineData("DH2501", "\tAn\tBình ", 3.0, "DH2501", "An Bình", 3.0)]
+    [InlineData("DH2501", "An", 3.456, "DH2501", "An", 3.46)]
+    [InlineData("DH2501", "An", 3.454, "DH2501", "An", 3.45)]
+    [InlineData("DH2501", "An", 3.0999999, "DH2501", "An", 3.1)]
+    [InlineData("DH2501", "An", 0.0, "DH2501", "An", 0.0)]
+    [InlineData("DH2501", "An", 4.0, "DH2501", "An", 4.0)]
+    [InlineData("DH2501", "An", 2.005, "DH2501", "An", 2.01)]
+    [InlineData("DH2501", "an", 1.0, "DH2501", "an", 1.0)]
     public void InsertNormalizes(string id, string name, double gpa, string expId, string expName, double expGpa)
     {
         var st = new StudentService().Insert(id, name, gpa);
@@ -37,8 +37,8 @@ public class ServiceTests
 
     // ---- Insert trùng MSSV ----
     [Theory]
-    [InlineData("SV001")] [InlineData("SV002")] [InlineData("SV005")] [InlineData("SV008")] [InlineData("SV010")]
-    [InlineData("SV013")] [InlineData("SV014")] [InlineData("SV017")] [InlineData("SV020")] [InlineData(" SV003 ")]
+    [InlineData("DH250001")] [InlineData("DH250002")] [InlineData("DH250005")] [InlineData("DH250008")] [InlineData("DH250010")]
+    [InlineData("DH250013")] [InlineData("DH250014")] [InlineData("DH250017")] [InlineData("DH250020")] [InlineData(" DH250003 ")]
     public void InsertDuplicateThrows(string id)
     {
         var s = Seed.Service();
@@ -51,7 +51,7 @@ public class ServiceTests
 
     // ---- Insert hợp lệ có mặt ở cả 3 chỉ mục ----
     [Theory]
-    [InlineData("SV021", "Kim Ngân", 3.33)] [InlineData("SV022", "An", 0)] [InlineData("SV023", "Bình", 4)]
+    [InlineData("DH250021", "Kim Ngân", 3.33)] [InlineData("DH250022", "An", 0)] [InlineData("DH250023", "Bình", 4)]
     [InlineData("A", "Nguyễn Văn An", 3.45)] [InlineData("B", "Z", 2.5)] [InlineData("C", "Đỗ Đạt", 1.1)]
     [InlineData("D", "Hồ Thị Thu Trang", 3.9)] [InlineData("E", "Lê Lê", 2.0)] [InlineData("F", "x y z", 0.01)]
     [InlineData("G", "Trần Bảo", 3.99)]
@@ -68,8 +68,8 @@ public class ServiceTests
 
     // ---- Delete ----
     [Theory]
-    [InlineData("SV001")] [InlineData("SV002")] [InlineData("SV004")] [InlineData("SV006")] [InlineData("SV008")]
-    [InlineData("SV010")] [InlineData("SV013")] [InlineData("SV014")] [InlineData("SV018")] [InlineData("SV020")]
+    [InlineData("DH250001")] [InlineData("DH250002")] [InlineData("DH250004")] [InlineData("DH250006")] [InlineData("DH250008")]
+    [InlineData("DH250010")] [InlineData("DH250013")] [InlineData("DH250014")] [InlineData("DH250018")] [InlineData("DH250020")]
     public void DeleteRemovesFromAllIndexes(string id)
     {
         var s = Seed.Service();
@@ -84,8 +84,8 @@ public class ServiceTests
     }
 
     [Theory]
-    [InlineData("SV000")] [InlineData("SV021")] [InlineData("sv001")] [InlineData("X")] [InlineData("SV0011")]
-    [InlineData("SV1")] [InlineData("SV01")] [InlineData("ABC")] [InlineData("SV100")] [InlineData("SV999")]
+    [InlineData("DH250000")] [InlineData("DH250021")] [InlineData("dh250001")] [InlineData("X")] [InlineData("DH2500011")]
+    [InlineData("DH2501")] [InlineData("DH25001")] [InlineData("ABC")] [InlineData("DH250100")] [InlineData("DH250999")]
     public void DeleteMissingThrows(string id)
     {
         var s = Seed.Service();
@@ -95,9 +95,9 @@ public class ServiceTests
 
     // ---- Update GPA: di chuyển trong AVL ----
     [Theory]
-    [InlineData("SV001", 2.0)] [InlineData("SV001", 3.45)] [InlineData("SV013", 0.0)] [InlineData("SV014", 4.0)]
-    [InlineData("SV004", 3.1)] [InlineData("SV008", 3.45)] [InlineData("SV010", 3.601)] [InlineData("SV020", 1.5)]
-    [InlineData("SV007", 2.95)] [InlineData("SV019", 3.92)]
+    [InlineData("DH250001", 2.0)] [InlineData("DH250001", 3.45)] [InlineData("DH250013", 0.0)] [InlineData("DH250014", 4.0)]
+    [InlineData("DH250004", 3.1)] [InlineData("DH250008", 3.45)] [InlineData("DH250010", 3.601)] [InlineData("DH250020", 1.5)]
+    [InlineData("DH250007", 2.95)] [InlineData("DH250019", 3.92)]
     public void UpdateGpaMovesInAvl(string id, double newGpa)
     {
         var s = Seed.Service();
@@ -114,10 +114,10 @@ public class ServiceTests
 
     // ---- Update tên: di chuyển trong Trie ----
     [Theory]
-    [InlineData("SV001", "Zed")] [InlineData("SV002", "Trần Thị Bích Ngọc")] [InlineData("SV003", "lê hoàng anh")]
-    [InlineData("SV005", "Hoàng   Duy")] [InlineData("SV010", "Ngô Lan")] [InlineData("SV013", "Anh")]
-    [InlineData("SV014", "Nam Trịnh")] [InlineData("SV017", "Mai")] [InlineData("SV019", "Quang Trung")]
-    [InlineData("SV020", "Vy")]
+    [InlineData("DH250001", "Zed")] [InlineData("DH250002", "Trần Thị Bích Ngọc")] [InlineData("DH250003", "lê hoàng anh")]
+    [InlineData("DH250005", "Hoàng   Duy")] [InlineData("DH250010", "Ngô Lan")] [InlineData("DH250013", "Anh")]
+    [InlineData("DH250014", "Nam Trịnh")] [InlineData("DH250017", "Mai")] [InlineData("DH250019", "Quang Trung")]
+    [InlineData("DH250020", "Vy")]
     public void UpdateNameMovesInTrie(string id, string newName)
     {
         var s = Seed.Service();
@@ -132,10 +132,10 @@ public class ServiceTests
 
     // ---- Update lỗi: không thay đổi gì (không cập nhật nửa vời) ----
     [Theory]
-    [InlineData("SV001", "Mới", 5.0)] [InlineData("SV001", "", 3.0)] [InlineData("SV001", "   ", null)]
-    [InlineData("SV002", null, -1.0)] [InlineData("SV002", "Mới", -0.5)] [InlineData("SV013", "Mới", 4.5)]
-    [InlineData("SV013", "", null)] [InlineData("SV020", null, 10.0)] [InlineData("SV020", "Mới", double.NaN)]
-    [InlineData("SV010", "\t", 2.0)]
+    [InlineData("DH250001", "Mới", 5.0)] [InlineData("DH250001", "", 3.0)] [InlineData("DH250001", "   ", null)]
+    [InlineData("DH250002", null, -1.0)] [InlineData("DH250002", "Mới", -0.5)] [InlineData("DH250013", "Mới", 4.5)]
+    [InlineData("DH250013", "", null)] [InlineData("DH250020", null, 10.0)] [InlineData("DH250020", "Mới", double.NaN)]
+    [InlineData("DH250010", "\t", 2.0)]
     public void UpdateInvalidLeavesStateUnchanged(string id, string? name, double? gpa)
     {
         var s = Seed.Service();
@@ -150,8 +150,8 @@ public class ServiceTests
     }
 
     [Theory]
-    [InlineData("SV000")] [InlineData("SV021")] [InlineData("sv001")] [InlineData("X")] [InlineData("SV0011")]
-    [InlineData("SV1")] [InlineData("SV01")] [InlineData("ABC")] [InlineData("SV100")] [InlineData("SV999")]
+    [InlineData("DH250000")] [InlineData("DH250021")] [InlineData("dh250001")] [InlineData("X")] [InlineData("DH2500011")]
+    [InlineData("DH2501")] [InlineData("DH25001")] [InlineData("ABC")] [InlineData("DH250100")] [InlineData("DH250999")]
     public void UpdateMissingThrows(string id)
     {
         Assert.Throws<KeyNotFoundException>(() => Seed.Service().Update(id, "A", 1));
@@ -159,9 +159,9 @@ public class ServiceTests
 
     // ---- FindById ----
     [Theory]
-    [InlineData("SV001", "Nguyễn Văn An")] [InlineData("SV013", "Nguyễn Thị Ngọc Anh")] [InlineData("SV020", "Lâm Thảo Vy")]
-    [InlineData(" SV005 ", "Hoàng Đức Duy")] [InlineData("SV010\t", "Ngô Thị Lan")] [InlineData("sv001", null)]
-    [InlineData("SV021", null)] [InlineData("", null)] [InlineData("SV0011", null)] [InlineData("Nguyễn Văn An", null)]
+    [InlineData("DH250001", "Nguyễn Văn An")] [InlineData("DH250013", "Nguyễn Thị Ngọc Anh")] [InlineData("DH250020", "Lâm Thảo Vy")]
+    [InlineData(" DH250005 ", "Hoàng Đức Duy")] [InlineData("DH250010\t", "Ngô Thị Lan")] [InlineData("dh250001", null)]
+    [InlineData("DH250021", null)] [InlineData("", null)] [InlineData("DH2500011", null)] [InlineData("Nguyễn Văn An", null)]
     public void FindById(string id, string? expectedName)
     {
         Assert.Equal(expectedName, Seed.Service().FindById(id)?.HoTen);
@@ -237,15 +237,15 @@ public class ServiceTests
     public void ListAllAfterDeletes(int deletes)
     {
         var s = Seed.Service();
-        for (int i = 1; i <= deletes; i++) s.Delete($"SV{i:000}");
+        for (int i = 1; i <= deletes; i++) s.Delete($"DH250{i:000}");
         foreach (var sort in new[] { "id", "name", "gpa" }) Assert.Equal(20 - deletes, s.ListAll(sort).Count);
     }
 
     // ---- GetRank ----
     [Theory]
-    [InlineData("SV013", 1)] [InlineData("SV006", 2)] [InlineData("SV002", 3)] [InlineData("SV004", 7)]
-    [InlineData("SV001", 8)] [InlineData("SV018", 10)] [InlineData("SV008", 11)] [InlineData("SV014", 20)]
-    [InlineData("SV999", -1)] [InlineData("", -1)]
+    [InlineData("DH250013", 1)] [InlineData("DH250006", 2)] [InlineData("DH250002", 3)] [InlineData("DH250004", 7)]
+    [InlineData("DH250001", 8)] [InlineData("DH250018", 10)] [InlineData("DH250008", 11)] [InlineData("DH250014", 20)]
+    [InlineData("DH250999", -1)] [InlineData("", -1)]
     public void GetRank(string id, int expected)
     {
         Assert.Equal(expected, Seed.Service().GetRank(id));
@@ -262,7 +262,7 @@ public class ServiceTests
         string[] names = ["An", "Bình", "Chi", "Dũng", "Nguyễn Anh"];
         for (int i = 0; i < 500; i++)
         {
-            string id = $"SV{rnd.Next(60)}";
+            string id = $"DH250{rnd.Next(60)}";
             try
             {
                 switch (rnd.Next(3))

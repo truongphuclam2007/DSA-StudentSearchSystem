@@ -115,23 +115,23 @@ public class CsvImportTests
     [Fact]
     public void MergeAddsUpdatesAndKeepsOthers()
     {
-        var svc = Seed.Service(); // SV001..SV020
+        var svc = Seed.Service(); // DH250001..DH250020
         var csv = "mssv,hoTen,gpa\n" +
-                  "SV001,Nguyễn Văn An,3.45\n" +   // giống hệt -> giữ nguyên
-                  "SV002,Trần Thị Bích,1.00\n" +   // đổi GPA
-                  "SV003,Lê Hoàng Ánh,2.95\n" +    // đổi tên
-                  "SV100,Người Mới,3.33\n" +       // thêm
-                  "SV101,Lỗi,9";                    // bỏ qua
+                  "DH250001,Nguyễn Văn An,3.45\n" +   // giống hệt -> giữ nguyên
+                  "DH250002,Trần Thị Bích,1.00\n" +   // đổi GPA
+                  "DH250003,Lê Hoàng Ánh,2.95\n" +    // đổi tên
+                  "DH250100,Người Mới,3.33\n" +       // thêm
+                  "DH250101,Lỗi,9";                    // bỏ qua
         var r = CsvImport.Import(svc, csv, ImportMode.Merge);
 
         Assert.Same(svc, r.Service);
         Assert.Equal((1, 2, 1, 0, 1), (r.Added, r.Updated, r.Unchanged, r.Removed, r.Skipped.Count));
         Assert.Equal(21, svc.Count);
-        Assert.Equal(1.00, svc.FindById("SV002")!.Gpa);
-        Assert.Equal("Lê Hoàng Ánh", svc.FindById("SV003")!.HoTen);
-        Assert.Equal("Người Mới", svc.FindById("SV100")!.HoTen);
-        Assert.Equal("Lâm Thảo Vy", svc.FindById("SV020")!.HoTen); // không có trong file -> giữ
-        Assert.Null(svc.FindById("SV101"));
+        Assert.Equal(1.00, svc.FindById("DH250002")!.Gpa);
+        Assert.Equal("Lê Hoàng Ánh", svc.FindById("DH250003")!.HoTen);
+        Assert.Equal("Người Mới", svc.FindById("DH250100")!.HoTen);
+        Assert.Equal("Lâm Thảo Vy", svc.FindById("DH250020")!.HoTen); // không có trong file -> giữ
+        Assert.Null(svc.FindById("DH250101"));
         Assert.DoesNotContain(svc.SuggestNames("le hoang", 100), s => s.HoTen == "Lê Hoàng Anh"); // tên cũ đã ra khỏi Trie
         AssertIndexesInSync(svc);
     }
@@ -168,12 +168,12 @@ public class CsvImportTests
     {
         var svc = Seed.Service();
         var before = Data(svc);
-        var csv = "SV001,Nguyễn Văn An,3.45\nSV002,Trần Thị Bích,1\nSV100,Người Mới,3\nSV101,Lỗi,9";
+        var csv = "DH250001,Nguyễn Văn An,3.45\nDH250002,Trần Thị Bích,1\nDH250100,Người Mới,3\nDH250101,Lỗi,9";
         var r = CsvImport.Import(svc, csv, ImportMode.Replace);
 
         Assert.NotSame(svc, r.Service);
         Assert.Equal(before, Data(svc)); // danh sách cũ không bị sửa (để có thể xem trước rồi hủy)
-        Assert.Equal([("SV001", "Nguyễn Văn An", 3.45), ("SV002", "Trần Thị Bích", 1.0), ("SV100", "Người Mới", 3.0)], Data(r.Service));
+        Assert.Equal([("DH250001", "Nguyễn Văn An", 3.45), ("DH250002", "Trần Thị Bích", 1.0), ("DH250100", "Người Mới", 3.0)], Data(r.Service));
         Assert.Equal((1, 1, 1, 18, 1), (r.Added, r.Updated, r.Unchanged, r.Removed, r.Skipped.Count));
         AssertIndexesInSync(r.Service);
     }

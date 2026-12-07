@@ -5,7 +5,7 @@ public class HashTableTests
 {
     // ---- Add + Find ----
     [Theory]
-    [InlineData("SV001")] [InlineData("a")] [InlineData("Z")] [InlineData("SV999999")]
+    [InlineData("DH250001")] [InlineData("a")] [InlineData("Z")] [InlineData("DH250999999")]
     [InlineData("12345")] [InlineData("Nguyễn")] [InlineData("sv-001")] [InlineData("ABCDEFGHIJKLMNOPQRSTUVWXYZ")]
     [InlineData("x y")] [InlineData("!@#")]
     public void AddThenFind(string id)
@@ -19,8 +19,8 @@ public class HashTableTests
 
     // ---- Add trùng MSSV ----
     [Theory]
-    [InlineData("SV001")] [InlineData("SV002")] [InlineData("SV010")] [InlineData("SV020")] [InlineData("SV005")]
-    [InlineData("SV013")] [InlineData("SV014")] [InlineData("SV017")] [InlineData("SV019")] [InlineData("SV003")]
+    [InlineData("DH250001")] [InlineData("DH250002")] [InlineData("DH250010")] [InlineData("DH250020")] [InlineData("DH250005")]
+    [InlineData("DH250013")] [InlineData("DH250014")] [InlineData("DH250017")] [InlineData("DH250019")] [InlineData("DH250003")]
     public void DuplicateAddFails(string id)
     {
         var t = new StudentHashTable();
@@ -32,8 +32,8 @@ public class HashTableTests
 
     // ---- Find không tồn tại ----
     [Theory]
-    [InlineData("SV000")] [InlineData("SV021")] [InlineData("sv001")] [InlineData("")] [InlineData(" SV001")]
-    [InlineData("SV0011")] [InlineData("X")] [InlineData("SV01")] [InlineData("Nguyễn")] [InlineData("SV100")]
+    [InlineData("DH250000")] [InlineData("DH250021")] [InlineData("dh250001")] [InlineData("")] [InlineData(" DH250001")]
+    [InlineData("DH2500011")] [InlineData("X")] [InlineData("DH25001")] [InlineData("Nguyễn")] [InlineData("DH250100")]
     public void FindMissingReturnsNull(string id)
     {
         var t = new StudentHashTable();
@@ -55,8 +55,8 @@ public class HashTableTests
     }
 
     [Theory]
-    [InlineData("SV000")] [InlineData("SV021")] [InlineData("sv001")] [InlineData("")] [InlineData("A")]
-    [InlineData("SV0011")] [InlineData("B")] [InlineData("SV01")] [InlineData("C")] [InlineData("SV100")]
+    [InlineData("DH250000")] [InlineData("DH250021")] [InlineData("dh250001")] [InlineData("")] [InlineData("A")]
+    [InlineData("DH2500011")] [InlineData("B")] [InlineData("DH25001")] [InlineData("C")] [InlineData("DH250100")]
     public void RemoveMissingReturnsFalse(string id)
     {
         var t = new StudentHashTable();
@@ -72,13 +72,13 @@ public class HashTableTests
     public void ResizeKeepsAllEntries(int n)
     {
         var t = new StudentHashTable();
-        for (int i = 0; i < n; i++) t.Add(new Student($"SV{i}", "X", 2));
+        for (int i = 0; i < n; i++) t.Add(new Student($"DH250{i}", "X", 2));
         int cap = 16;
         while (n > cap * 0.75) cap *= 2;
         Assert.Equal(cap, t.Capacity);
         Assert.Equal(n, t.Count);
         Assert.Equal(n, t.Items().Count());
-        for (int i = 0; i < n; i++) Assert.NotNull(t.Find($"SV{i}"));
+        for (int i = 0; i < n; i++) Assert.NotNull(t.Find($"DH250{i}"));
     }
 
     // ---- Đụng độ: hai khóa cùng ô vẫn tìm/xóa đúng ----
@@ -103,9 +103,9 @@ public class HashTableTests
 
     // ---- Hàm băm: trong khoảng [0, capacity), tất định, đúng công thức ----
     [Theory]
-    [InlineData("", 16)] [InlineData("a", 16)] [InlineData("SV001", 16)] [InlineData("SV001", 32)]
-    [InlineData("SV001", 1024)] [InlineData("Nguyễn", 64)] [InlineData("zzzzzzzzzzzzzzzzzzzz", 16)]
-    [InlineData("ab", 7)] [InlineData("ba", 7)] [InlineData("SV999", 2048)]
+    [InlineData("", 16)] [InlineData("a", 16)] [InlineData("DH250001", 16)] [InlineData("DH250001", 32)]
+    [InlineData("DH250001", 1024)] [InlineData("Nguyễn", 64)] [InlineData("zzzzzzzzzzzzzzzzzzzz", 16)]
+    [InlineData("ab", 7)] [InlineData("ba", 7)] [InlineData("DH250999", 2048)]
     public void HashInRangeAndMatchesFormula(string key, int cap)
     {
         int h = StudentHashTable.Hash(key, cap);

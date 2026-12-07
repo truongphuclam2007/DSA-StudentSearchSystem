@@ -8,8 +8,8 @@ public class ReviewFixTests
 {
     // ---- 1. Xóa: tên nhập vào phải khớp MSSV ----
     [Theory]
-    [InlineData("SV002", "Nguyễn A")] [InlineData("SV002", "Trần Thị")] [InlineData("SV001", "Nguyen Van An")]
-    [InlineData("SV010", "Ngô Thị Lân")] [InlineData("SV020", "Lâm Thảo")]
+    [InlineData("DH250002", "Nguyễn A")] [InlineData("DH250002", "Trần Thị")] [InlineData("DH250001", "Nguyen Van An")]
+    [InlineData("DH250010", "Ngô Thị Lân")] [InlineData("DH250020", "Lâm Thảo")]
     public void DeleteWithWrongNameThrowsAndKeepsStudent(string id, string name)
     {
         var s = Seed.Service();
@@ -19,8 +19,8 @@ public class ReviewFixTests
     }
 
     [Theory]
-    [InlineData("SV002", "Trần Thị Bích")] [InlineData("SV002", "  trần   THỊ bích ")] [InlineData("SV002", "")]
-    [InlineData("SV002", null)] [InlineData("SV001", "Nguyễn Văn An")]   // dạng Unicode tổ hợp
+    [InlineData("DH250002", "Trần Thị Bích")] [InlineData("DH250002", "  trần   THỊ bích ")] [InlineData("DH250002", "")]
+    [InlineData("DH250002", null)] [InlineData("DH250001", "Nguyễn Văn An")]   // dạng Unicode tổ hợp
     public void DeleteWithMatchingOrEmptyNameSucceeds(string id, string? name)
     {
         var s = Seed.Service();
@@ -35,12 +35,12 @@ public class ReviewFixTests
         var s = Seed.Service();
         var r = s.ListAll("gpa");
         for (int i = 0; i < r.Count; i++) Assert.Equal(i + 1, s.GetRank(r[i].Mssv));
-        Assert.Equal("SV013", r[0].Mssv);   // GPA 4.00 đứng đầu
+        Assert.Equal("DH250013", r[0].Mssv);   // GPA 4.00 đứng đầu
     }
 
     [Theory]
-    [InlineData(0, "")] [InlineData(1, "SV013")] [InlineData(3, "SV013,SV006,SV002")]
-    [InlineData(5, "SV013,SV006,SV002,SV016,SV010")]
+    [InlineData(0, "")] [InlineData(1, "DH250013")] [InlineData(3, "DH250013,DH250006,DH250002")]
+    [InlineData(5, "DH250013,DH250006,DH250002,DH250016,DH250010")]
     public void TopKOnSeed(int k, string expectedCsv)
     {
         Assert.Equal(expectedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries), Seed.Service().TopK(k).Select(x => x.Mssv));
@@ -55,8 +55,8 @@ public class ReviewFixTests
 
     // ---- SelectKth qua Service ----
     [Theory]
-    [InlineData(1, "SV013")] [InlineData(2, "SV006")] [InlineData(3, "SV002")] [InlineData(7, "SV004")]
-    [InlineData(8, "SV001")] [InlineData(20, "SV014")]
+    [InlineData(1, "DH250013")] [InlineData(2, "DH250006")] [InlineData(3, "DH250002")] [InlineData(7, "DH250004")]
+    [InlineData(8, "DH250001")] [InlineData(20, "DH250014")]
     public void SelectKthOnSeed(int k, string expectedId)
     {
         var s = Seed.Service();
@@ -116,10 +116,10 @@ public class ReviewFixTests
 
     // ---- 4. Tiếng Việt: tìm không dấu, NFC ----
     [Theory]
-    [InlineData("nguyen", "SV001,SV013")] [InlineData("NGUYEN VAN", "SV001")] [InlineData("duc", "SV005")]
-    [InlineData("dang", "SV007")] [InlineData("huong", "SV008")] [InlineData("lam thao", "SV020")]
-    [InlineData("Nguyễn", "SV001,SV013")]   // gõ bằng dấu tổ hợp (NFD)
-    [InlineData("đỗ", "SV009")] [InlineData("do", "SV009")] [InlineData("quyen", "SV016")]
+    [InlineData("nguyen", "DH250001,DH250013")] [InlineData("NGUYEN VAN", "DH250001")] [InlineData("duc", "DH250005")]
+    [InlineData("dang", "DH250007")] [InlineData("huong", "DH250008")] [InlineData("lam thao", "DH250020")]
+    [InlineData("Nguyễn", "DH250001,DH250013")]   // gõ bằng dấu tổ hợp (NFD)
+    [InlineData("đỗ", "DH250009")] [InlineData("do", "DH250009")] [InlineData("quyen", "DH250016")]
     public void SuggestWithoutDiacriticsOrNfd(string prefix, string expectedCsv)
     {
         var ids = Seed.Service().SuggestNames(prefix, 100).Select(x => x.Mssv).Order();
@@ -132,13 +132,13 @@ public class ReviewFixTests
     {
         string[] expected =
         [
-            "SV001", // Nguyễn Văn An
-            "SV003", // Lê Hoàng Anh        (cùng tên Anh: họ "Lê" < "Nguyễn")
-            "SV013", // Nguyễn Thị Ngọc Anh
-            "SV002", "SV004", "SV005", "SV006",
-            "SV007", // Huy    (u đứng trước ư trong bảng chữ cái)
-            "SV008", // Hương
-            "SV009", "SV010", "SV011", "SV012", "SV014", "SV015", "SV016", "SV017", "SV018", "SV019", "SV020",
+            "DH250001", // Nguyễn Văn An
+            "DH250003", // Lê Hoàng Anh        (cùng tên Anh: họ "Lê" < "Nguyễn")
+            "DH250013", // Nguyễn Thị Ngọc Anh
+            "DH250002", "DH250004", "DH250005", "DH250006",
+            "DH250007", // Huy    (u đứng trước ư trong bảng chữ cái)
+            "DH250008", // Hương
+            "DH250009", "DH250010", "DH250011", "DH250012", "DH250014", "DH250015", "DH250016", "DH250017", "DH250018", "DH250019", "DH250020",
         ];
         Assert.Equal(expected, Seed.Service().ListAll("name").Select(x => x.Mssv));
     }
