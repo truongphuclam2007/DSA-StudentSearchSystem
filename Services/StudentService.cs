@@ -38,9 +38,9 @@ public class StudentService
     /// Thêm sinh viên. ArgumentException nếu dữ liệu sai, InvalidOperationException nếu trùng MSSV.
     /// O(log n + L).
     /// </summary>
-    public Student Insert(string mssv, string hoTen, double gpa)
+    public Student Insert(string mssv, string hoTen, double gpa, string? major = null)
     {
-        var s = new Student(mssv, hoTen, gpa);  // constructor tự gọi Validate -> ném lỗi trước khi chạm chỉ mục
+        var s = new Student(mssv, hoTen, gpa, major);  // constructor tự gọi Validate -> ném lỗi trước khi chạm chỉ mục
         // Thêm vào bảng băm TRƯỚC: nếu trùng MSSV thì dừng ngay, AVL/Trie chưa bị đụng tới.
         if (!_byId.Add(s)) throw new InvalidOperationException($"MSSV {s.Mssv} đã tồn tại.");
         _byGpa.Insert(s);   // O(log n)
@@ -74,9 +74,9 @@ public class StudentService
 
     /// <summary>
     /// Sửa tên và/hoặc GPA (MSSV không đổi). Kiểm tra hợp lệ trước khi chạm chỉ mục.
-    /// Truyền null cho trường không muốn đổi.
+    /// Truyền null cho trường không muốn đổi. Lớp/ngành không thuộc chỉ mục nào nên sửa tại chỗ.
     /// </summary>
-    public Student Update(string mssv, string? hoTen = null, double? gpa = null)
+    public Student Update(string mssv, string? hoTen = null, double? gpa = null, string? major = null)
     {
         var s = Require(mssv);
         // Kiểm tra + chuẩn hóa giá trị MỚI trước. Sai thì ném lỗi, chưa có gì bị sửa.
@@ -97,6 +97,7 @@ public class StudentService
             s.HoTen = newName;
             _byName.Insert(s);
         }
+        if (major != null) s.Major = Student.CleanMajor(major);
         // Bảng băm không cần sửa: khóa là MSSV (không đổi) và nó giữ cùng đối tượng s.
         return s;
     }

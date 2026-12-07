@@ -1,5 +1,5 @@
 // Services/JsonStorage.cs
-// Lưu/nạp dữ liệu dạng JSON: [{"mssv": ..., "hoTen": ..., "gpa": ...}].
+// Lưu/nạp dữ liệu dạng JSON: [{"mssv": ..., "hoTen": ..., "gpa": ..., "major": ...}] (major không bắt buộc).
 // Khi nạp KHÔNG ghi thẳng vào các chỉ mục mà gọi StudentService.Insert cho từng
 // dòng, để dữ liệu được kiểm tra và ba chỉ mục được dựng lại đồng bộ.
 using System.Text.Json;
@@ -10,7 +10,7 @@ namespace StudentIndex.Services;
 public static class JsonStorage
 {
     // Một dòng trong file JSON. Các trường cho phép null để dòng hỏng không làm sập cả file.
-    private record Row(string? Mssv, string? HoTen, double Gpa);
+    private record Row(string? Mssv, string? HoTen, double Gpa, string? Major = null);
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -25,7 +25,7 @@ public static class JsonStorage
     {
         var all = service.ListAll();
         var rows = new Row[all.Count];
-        for (int i = 0; i < all.Count; i++) rows[i] = new Row(all[i].Mssv, all[i].HoTen, all[i].Gpa);
+        for (int i = 0; i < all.Count; i++) rows[i] = new Row(all[i].Mssv, all[i].HoTen, all[i].Gpa, all[i].Major);
         File.WriteAllText(path, JsonSerializer.Serialize(rows, Options));
     }
 
@@ -37,7 +37,7 @@ public static class JsonStorage
         var rows = JsonSerializer.Deserialize<Row[]>(File.ReadAllText(path), Options) ?? [];
         for (int i = 0; i < rows.Length; i++)
         {
-            try { service.Insert(rows[i].Mssv ?? "", rows[i].HoTen ?? "", rows[i].Gpa); }
+            try { service.Insert(rows[i].Mssv ?? "", rows[i].HoTen ?? "", rows[i].Gpa, rows[i].Major); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {
                 skipped.Add($"Dòng {i + 1}: {e.Message}");

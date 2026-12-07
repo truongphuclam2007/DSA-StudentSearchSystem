@@ -16,8 +16,10 @@
 //   - Ô bọc "..." (có thể chứa dấu phân cách, xuống dòng, "" = một dấu ").
 //   - GPA "3.45" hoặc "3,45".
 //   - UTF-8 (có hoặc không BOM); nếu không phải UTF-8 thì đọc theo Windows-1258.
-//   - Dòng tiêu đề tùy chọn: mssv / họ tên / gpa (có dấu hay không, thứ tự bất kỳ).
-//     Không có tiêu đề thì hiểu là cột 1 = MSSV, cột 2 = họ tên, cột 3 = GPA.
+//   - Dòng tiêu đề tùy chọn: mssv / họ tên / gpa (có dấu hay không, thứ tự bất kỳ),
+//     thêm cột lớp/ngành nếu có. Không có tiêu đề thì hiểu là cột 1 = MSSV,
+//     cột 2 = họ tên, cột 3 = GPA, cột 4 (nếu có) = lớp/ngành.
+//   - File KHÔNG có cột lớp/ngành thì lớp/ngành đang có được giữ nguyên.
 // =============================================================================
 using System.Globalization;
 using System.Text;
@@ -37,7 +39,13 @@ public enum ImportMode
 /// <summary>Kết quả đọc file CSV (bước 1), chưa đụng tới danh sách hiện tại.</summary>
 /// <param name="Incoming">Các sinh viên hợp lệ trong file (không trùng MSSV).</param>
 /// <param name="Skipped">Lý do bỏ qua từng dòng lỗi, kèm số dòng trong file.</param>
-public record CsvParseResult(StudentService Incoming, DynamicArray<string> Skipped);
+/// <param name="HasMajor">File có cột lớp/ngành không (không có thì giữ lớp/ngành cũ).</param>
+public record CsvParseResult(StudentService Incoming, DynamicArray<string> Skipped, bool HasMajor = false)
+{
+    /// <summary>Cho phép viết <c>var (incoming, skipped) = CsvImport.Parse(...)</c>.</summary>
+    public void Deconstruct(out StudentService incoming, out DynamicArray<string> skipped) =>
+        (incoming, skipped) = (Incoming, Skipped);
+}
 
 /// <summary>Kết quả sau khi áp vào danh sách (bước 2).</summary>
 /// <param name="Service">Danh sách sau khi nhập (Merge: chính đối tượng cũ; Replace: đối tượng mới).</param>
@@ -66,11 +74,19 @@ public static class CsvImport
         var records = ReadRecords(csvText);
         if (records.Count == 0) return new CsvParseResult(incoming, skipped);
 
-        // Mặc định không có tiêu đề: MSSV, họ tên, GPA theo thứ tự.
-        int idCol = 0, nameCol = 1, gpaCol = 2, first = 0;
-        if (TryReadHeader(records[0].Fields, out int hId, out int hName, out int hGpa))
+        // Mặc định không có tiêu đề: MSSV, họ tên, GPA, (lớp/ngành) theo thứ tự.
+        int idCol = 0, nameCol = 1, gpaCol = 2, majorCol = 3, first = 0;
+        bool hasMajor;
+        if (TryReadHeader(records[0].Fields, out int hId, out int hName, out int hGpa, out int hMajor))
         {
-            (idCol, nameCol, gpaCol, first) = (hId, hName, hGpa, 1);
+            (idCol, nameCol, gpaCol, majorCol, first) = (hId, hName, hGpa, hMajor, 1);
+            hasMajor = hMajor >= 0;
+        }
+        else
+        {
+            hasMajor = false; // không tiêu đề: có cột lớp/ngành nếu một dòng nào đó có ô thứ 4 không rỗng
+            for (int i = 0; i < records.Count && !hasMajor; i++)
+                hasMajor = records[i].Fields.Length > 3 && !string.IsNullOrWhiteSpace(records[i].Fields[3]);
         }
         int needed = Math.Max(idCol, Math.Max(nameCol, gpaCol)) + 1;
 
@@ -82,14 +98,15 @@ public static class CsvImport
             {
                 if (f.Length < needed)
                     throw new ArgumentException($"Thiếu cột (có {f.Length}, cần {needed}).");
-                incoming.Insert(f[idCol], f[nameCol], ParseGpa(f[gpaCol]));
+                string? major = hasMajor && majorCol < f.Length ? f[majorCol] : null;
+                incoming.Insert(f[idCol], f[nameCol], ParseGpa(f[gpaCol]), major);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {
                 skipped.Add($"Dòng {line}: {FirstLine(e.Message)}");
             }
         }
-        return new CsvParseResult(incoming, skipped);
+        return new CsvParseResult(incoming, skipped, hasMajor);
     }
 
     /// <summary>
@@ -128,8 +145,9 @@ public static class CsvImport
             foreach (var s in incoming.ListAll())
             {
                 var old = current.FindById(s.Mssv);
-                if (old == null) added++;
-                else if (SameData(old, s)) unchanged++;
+                if (old == null) { added++; continue; }
+                if (!parsed.HasMajor) incoming.Update(s.Mssv, major: old.Major); // file không có cột lớp/ngành: giữ lớp cũ
+                if (SameData(old, s, parsed.HasMajor)) unchanged++;
                 else updated++;
             }
             removed = current.Count - updated - unchanged; // ai có trong danh sách cũ mà không có trong file
@@ -140,14 +158,16 @@ public static class CsvImport
         foreach (var s in incoming.ListAll())
         {
             var old = current.FindById(s.Mssv);
-            if (old == null) { current.Insert(s.Mssv, s.HoTen, s.Gpa); added++; }
-            else if (SameData(old, s)) unchanged++;
-            else { current.Update(s.Mssv, s.HoTen, s.Gpa); updated++; }
+            string? major = parsed.HasMajor ? s.Major : null; // null = giữ lớp/ngành đang có
+            if (old == null) { current.Insert(s.Mssv, s.HoTen, s.Gpa, major); added++; }
+            else if (SameData(old, s, parsed.HasMajor)) unchanged++;
+            else { current.Update(s.Mssv, s.HoTen, s.Gpa, major); updated++; }
         }
         return new CsvImportResult(current, mode, added, updated, unchanged, removed, parsed.Skipped);
     }
 
-    private static bool SameData(Student a, Student b) => a.HoTen == b.HoTen && a.Gpa == b.Gpa;
+    private static bool SameData(Student a, Student b, bool compareMajor) =>
+        a.HoTen == b.HoTen && a.Gpa == b.Gpa && (!compareMajor || a.Major == b.Major);
 
     // ---------------------------------------------------------------- Đọc CSV
 
@@ -238,11 +258,11 @@ public static class CsvImport
 
     /// <summary>
     /// Dòng đầu là tiêu đề nếu có ít nhất một ô là tên cột đã biết. Khi đó phải có đủ
-    /// cả ba cột, nếu không ném ArgumentException (file sai định dạng).
+    /// MSSV, họ tên, GPA (lớp/ngành không bắt buộc, -1 nếu thiếu), nếu không ném ArgumentException.
     /// </summary>
-    private static bool TryReadHeader(string[] cells, out int id, out int name, out int gpa)
+    private static bool TryReadHeader(string[] cells, out int id, out int name, out int gpa, out int major)
     {
-        id = name = gpa = -1;
+        id = name = gpa = major = -1;
         for (int i = 0; i < cells.Length; i++)
         {
             switch (HeaderKey(cells[i]))
@@ -250,6 +270,7 @@ public static class CsvImport
                 case "id": if (id < 0) id = i; break;
                 case "name": if (name < 0) name = i; break;
                 case "gpa": if (gpa < 0) gpa = i; break;
+                case "major": if (major < 0) major = i; break;
             }
         }
         if (id < 0 && name < 0 && gpa < 0) return false;
@@ -275,6 +296,7 @@ public static class CsvImport
             "mssv" or "masv" or "masosinhvien" or "maso" or "id" or "studentid" => "id",
             "hoten" or "hovaten" or "ten" or "name" or "fullname" or "tensinhvien" => "name",
             "gpa" or "diem" or "diemtb" or "diemtrungbinh" => "gpa",
+            "major" or "class" or "classmajor" or "lop" or "nganh" or "lopnganh" or "malop" or "khoa" => "major",
             _ => null,
         };
     }

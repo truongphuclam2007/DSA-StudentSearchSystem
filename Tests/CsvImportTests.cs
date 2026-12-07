@@ -189,6 +189,48 @@ public class CsvImportTests
         Assert.Equal(20, svc.Count);
     }
 
+    // ---- Lớp / ngành (không bắt buộc) ----
+    [Theory]
+    [InlineData("mssv,hoTen,gpa,lop\nA,An,3.5,cs0002\nB,Bình,2,\n")]   // có tiêu đề, ô trống
+    [InlineData("MSSV;Họ tên;Ngành;GPA\nA;An;CS0002;3,5\nB;Bình;;2")]  // cột ở giữa
+    [InlineData("A,An,3.5, cs0002 \nB,Bình,2")]                         // không tiêu đề, cột 4
+    public void ReadsOptionalMajor(string csv)
+    {
+        var p = CsvImport.Parse(csv);
+        Assert.True(p.HasMajor);
+        Assert.Equal("CS0002", p.Incoming.FindById("A")!.Major); // chuẩn hóa: bỏ khoảng trắng thừa, viết hoa
+        Assert.Equal("", p.Incoming.FindById("B")!.Major);
+    }
+
+    [Fact]
+    public void FileWithoutMajorKeepsExistingMajors()
+    {
+        var svc = new StudentService();
+        svc.Insert("A", "An", 3, "CS0002");
+        svc.Insert("B", "Bình", 2, "BA0001");
+        var csv = "A,An,3.9\nB,Bình,2\nC,Chi,1";
+
+        var merged = CsvImport.Import(svc, csv, ImportMode.Merge);
+        Assert.Equal((1, 1, 1), (merged.Added, merged.Updated, merged.Unchanged)); // B giữ nguyên dù file không có lớp
+        Assert.Equal("CS0002", svc.FindById("A")!.Major);
+        Assert.Equal("BA0001", svc.FindById("B")!.Major);
+
+        var replaced = CsvImport.Import(svc, csv, ImportMode.Replace);
+        Assert.Equal("CS0002", replaced.Service.FindById("A")!.Major);
+        Assert.Equal("BA0001", replaced.Service.FindById("B")!.Major);
+        Assert.Equal("", replaced.Service.FindById("C")!.Major);
+    }
+
+    [Fact]
+    public void FileWithMajorUpdatesMajor()
+    {
+        var svc = new StudentService();
+        svc.Insert("A", "An", 3, "CS0002");
+        var r = CsvImport.Import(svc, "mssv,hoTen,gpa,major\nA,An,3,DS0001", ImportMode.Merge);
+        Assert.Equal(1, r.Updated);
+        Assert.Equal("DS0001", svc.FindById("A")!.Major);
+    }
+
     [Fact]
     public void MergeWithNoValidRowsChangesNothing()
     {

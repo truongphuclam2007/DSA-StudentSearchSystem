@@ -23,6 +23,26 @@ public class StorageTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void MajorSurvivesSaveLoadAndOldFilesStillLoad()
+    {
+        var src = new StudentService();
+        src.Insert("A", "An", 3, " cs0002 ");
+        src.Insert("B", "Bình", 2);
+        var path = Path.GetTempFileName();
+        try
+        {
+            JsonStorage.Save(src, path);
+            var (loaded, _) = JsonStorage.Load(path);
+            Assert.Equal("CS0002", loaded.FindById("A")!.Major);
+            Assert.Equal("", loaded.FindById("B")!.Major);
+
+            File.WriteAllText(path, """[{"mssv":"C","hoTen":"Chi","gpa":1}]"""); // file cũ, chưa có major
+            Assert.Equal("", JsonStorage.Load(path).Service.FindById("C")!.Major);
+        }
+        finally { File.Delete(path); }
+    }
+
     // ---- Dòng lỗi bị bỏ qua và báo lại ----
     [Theory]
     [InlineData("""[]""", 0, 0)]
