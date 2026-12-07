@@ -66,14 +66,33 @@ public static class VietnameseText
     /// So sánh hai chuỗi theo bảng chữ cái tiếng Việt: chữ cái trước, thanh điệu sau,
     /// cuối cùng mới tới hoa/thường. O(L).
     /// </summary>
-    public static int Compare(string? a, string? b)
+    public static int Compare(string? a, string? b) => CompareKeys(MakeKey(a), MakeKey(b));
+
+    /// <summary>
+    /// Khóa so sánh tính sẵn của một chuỗi. Dùng khi cùng một chuỗi phải so sánh nhiều lần
+    /// (vd. sắp xếp): tính khóa O(L) một lần, sau đó mỗi phép so sánh chỉ là so hai dãy số.
+    /// </summary>
+    public sealed class Key
     {
-        var (la, ta) = SortKey(a ?? "");
-        var (lb, tb) = SortKey(b ?? "");
-        int c = CompareArrays(la, lb);
+        internal readonly int[] Letters, Tones;
+        internal readonly string? Text;   // chuỗi gốc (có thể null) để phân xử cuối cùng, như Compare
+        internal Key(int[] letters, int[] tones, string? text) => (Letters, Tones, Text) = (letters, tones, text);
+    }
+
+    /// <summary>Tính khóa so sánh cho <paramref name="s"/>. O(L).</summary>
+    public static Key MakeKey(string? s)
+    {
+        var (letters, tones) = SortKey(s ?? "");
+        return new Key(letters, tones, s);
+    }
+
+    /// <summary>So sánh hai khóa — cho đúng kết quả như <see cref="Compare"/> trên hai chuỗi gốc.</summary>
+    public static int CompareKeys(Key x, Key y)
+    {
+        int c = CompareArrays(x.Letters, y.Letters);
         if (c != 0) return c;
-        c = CompareArrays(ta, tb);
-        return c != 0 ? c : string.CompareOrdinal(a, b);
+        c = CompareArrays(x.Tones, y.Tones);
+        return c != 0 ? c : string.CompareOrdinal(x.Text, y.Text);
     }
 
     /// <summary>

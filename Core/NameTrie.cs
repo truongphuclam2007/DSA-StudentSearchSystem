@@ -10,12 +10,22 @@
 //   "Nguyễn Văn An":  "Nguyễn Văn An" -> "nguyen van an", "van", "an".
 // - Con của một nút là danh sách liên kết (first-child / next-sibling) giữ TĂNG DẦN
 //   theo ký tự => DFS tiền thứ tự trả kết quả theo thứ tự chữ cái, không cần sắp lại.
-// - Nút kết thúc một khóa giữ danh sách liên kết các Student (nhiều người trùng tên).
+// - Nút kết thúc một khóa giữ một "ngăn" (Bucket) các Student có khóa đó. Tên tiếng Việt
+//   trùng rất nhiều ("văn", "thị", "anh"...) nên một ngăn có thể chứa k rất lớn.
+// - SẮP XẾP LƯỜI (lazy): Insert chỉ nối vào cuối ngăn O(1) và đánh dấu "chưa sắp".
+//   Lần đầu SearchByPrefix đi qua ngăn đó mới sắp một lần (MergeSort, O(k log k)) rồi
+//   nhớ kết quả tới lần sửa tiếp theo. Trước đây Insert chèn đúng chỗ vào danh sách
+//   liên kết đã sắp => O(k) phép so sánh tiếng Việt mỗi lần, nạp n người tên trùng
+//   tốn ~O(n²) (8.000 người: ~23 giây).
+// - Mỗi phần tử trong ngăn mang sẵn khóa so sánh tiếng Việt (VietnameseText.Key) tính
+//   MỘT lần khi Insert, nên mỗi phép so sánh lúc sắp chỉ là so hai dãy số.
 //
-// Độ phức tạp (L = độ dài tên, W = số từ, P = độ dài tiền tố, σ = số con của một nút):
-//   Insert / Remove : O(W · L · σ)  — mỗi khóa đi một đường dài ≤ L, mỗi bước dò ≤ σ con.
-//   SearchByPrefix  : O(P · σ + V)  — V = số nút cây con được DFS ghé thăm trước khi đủ
-//                     `limit` kết quả (gồm cả nút trung gian không có sinh viên).
+// Độ phức tạp (L = độ dài tên, W = số từ, P = độ dài tiền tố, σ = số con của một nút,
+// k = số sinh viên trong một ngăn):
+//   Insert          : O(W · L · σ)      — mỗi khóa đi một đường dài ≤ L, nối vào ngăn O(1).
+//   Remove          : O(W · (L · σ + k)) — tìm đúng object trong ngăn bằng so sánh tham chiếu.
+//   SearchByPrefix  : O(P · σ + V)      — V = số nút cây con được DFS ghé thăm trước khi đủ
+//                     `limit` kết quả; cộng O(k log k) cho mỗi ngăn bị sửa từ lần tìm trước.
 // =============================================================================
 using StudentIndex.Models;
 namespace StudentIndex.Core;
@@ -23,11 +33,74 @@ namespace StudentIndex.Core;
 /// <summary>Trie tên không dấu, không phân biệt hoa thường; đánh chỉ mục cả từng từ trong tên.</summary>
 public class NameTrie
 {
-    // Danh sách liên kết đơn các sinh viên tại nút cuối của một khóa
-    private sealed class StudentNode(Student value, StudentNode? next)
+    // Một sinh viên trong ngăn, kèm khóa sắp xếp tính sẵn (dùng chung cho mọi khóa của người đó)
+    private sealed class Entry(Student student, VietnameseText.Key nameKey)
     {
-        public readonly Student Value = value;
-        public StudentNode? Next = next;
+        public readonly Student Student = student;
+        public readonly VietnameseText.Key NameKey = nameKey;
+    }
+
+    // Thứ tự trong ngăn: họ tên theo bảng chữ cái tiếng Việt, rồi MSSV (như trước đây)
+    private static int CompareEntries(Entry a, Entry b)
+    {
+        int c = VietnameseText.CompareKeys(a.NameKey, b.NameKey);
+        return c != 0 ? c : string.CompareOrdinal(a.Student.Mssv, b.Student.Mssv);
+    }
+
+    /// <summary>
+    /// Ngăn sinh viên tại nút cuối của một khóa: mảng động + cờ "đã sắp chưa".
+    /// Add O(1) khấu hao, sắp lười khi cần đọc.
+    /// </summary>
+    private sealed class Bucket
+    {
+        private Entry[] _items = new Entry[2];
+        private bool _sorted = true;
+        public int Count { get; private set; }
+
+        public void Add(Entry e)
+        {
+            if (Count == _items.Length)
+            {
+                var bigger = new Entry[_items.Length * 2];
+                for (int i = 0; i < Count; i++) bigger[i] = _items[i];
+                _items = bigger;
+            }
+            // Thêm vào cuối mà vẫn đúng thứ tự (vd. nạp dữ liệu đã sắp) thì khỏi phải sắp lại.
+            if (_sorted && Count > 0 && CompareEntries(_items[Count - 1], e) > 0) _sorted = false;
+            _items[Count++] = e;
+        }
+
+        /// <summary>Xóa đúng object (so sánh tham chiếu), dồn các phần tử sau lên nên vẫn giữ thứ tự. O(k).</summary>
+        public bool Remove(Student s)
+        {
+            int i = 0;
+            while (i < Count && !ReferenceEquals(_items[i].Student, s)) i++;
+            if (i == Count) return false;
+            for (; i < Count - 1; i++) _items[i] = _items[i + 1];
+            _items[--Count] = null!;
+            return true;
+        }
+
+        /// <summary>
+        /// Các phần tử theo đúng thứ tự (sắp nếu cần). Trả về mảng nội bộ: chỉ đọc
+        /// [0, Count). Có khóa vì nhiều tab trình duyệt có thể cùng tìm một lúc.
+        /// </summary>
+        public Entry[] Sorted()
+        {
+            if (_sorted) return _items;
+            lock (this)
+            {
+                if (!_sorted)
+                {
+                    var a = new Entry[Count];
+                    for (int i = 0; i < Count; i++) a[i] = _items[i];
+                    MergeSort.Sort(a, CompareEntries);
+                    _items = a;        // gán mảng mới rồi mới bật cờ: người đọc khác không thấy mảng sắp dở
+                    _sorted = true;
+                }
+                return _items;
+            }
+        }
     }
 
     private sealed class TrieNode(char ch)
@@ -35,7 +108,7 @@ public class NameTrie
         public readonly char Ch = ch;
         public TrieNode? FirstChild;   // con có ký tự nhỏ nhất
         public TrieNode? NextSibling;  // anh em kế tiếp (ký tự lớn hơn)
-        public StudentNode? Students;  // != null <=> có khóa kết thúc tại đây
+        public Bucket? Students;       // != null <=> có khóa kết thúc tại đây
 
         public bool IsDead => Students == null && FirstChild == null;
 
@@ -78,6 +151,8 @@ public class NameTrie
     /// <summary>
     /// Các khóa của một tên: họ tên đầy đủ (không dấu) + từng từ phía sau. Bỏ từ đầu
     /// vì nó đã là tiền tố của họ tên đầy đủ. Tự tách từ, không dùng Split/LINQ.
+    /// Khóa trùng (vd. "An Bình Bình" có "binh" hai lần) chỉ giữ một, để mỗi sinh viên
+    /// nằm trong một ngăn tối đa một lần.
     /// </summary>
     private static string[] Keys(string name)
     {
@@ -92,45 +167,38 @@ public class NameTrie
         {
             if (i == full.Length || full[i] == ' ')
             {
-                if (start >= 0) keys[k++] = full.Substring(start, i - start);
+                if (start >= 0)
+                {
+                    string word = full.Substring(start, i - start);
+                    bool dup = false;
+                    for (int j = 0; j < k && !dup; j++) dup = keys[j] == word;   // W nhỏ => O(W²) không đáng kể
+                    if (!dup) keys[k++] = word;
+                }
                 start = i + 1;
             }
         }
-        return keys;
+        if (k == keys.Length) return keys;
+        var unique = new string[k];
+        for (int i = 0; i < k; i++) unique[i] = keys[i];
+        return unique;
     }
 
-    // Thứ tự các sinh viên trong cùng một nút: họ tên theo bảng chữ cái tiếng Việt, rồi MSSV
-    private static int CompareStudents(Student a, Student b)
-    {
-        int c = VietnameseText.Compare(a.HoTen, b.HoTen);
-        return c != 0 ? c : string.CompareOrdinal(a.Mssv, b.Mssv);
-    }
-
-    /// <summary>Chèn con trỏ tới Student theo mọi khóa của họ tên.</summary>
+    /// <summary>
+    /// Chèn con trỏ tới Student theo mọi khóa của họ tên. O(W · L · σ).
+    /// Mỗi sinh viên chỉ được chèn một lần (StudentService đảm bảo: trùng MSSV bị chặn
+    /// trước); đổi tên thì phải Remove với tên cũ rồi mới Insert lại.
+    /// </summary>
     public void Insert(Student s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        bool added = false;
+        var entry = new Entry(s, VietnameseText.MakeKey(s.HoTen));   // tính khóa sắp xếp MỘT lần
         foreach (string key in Keys(s.HoTen))
         {
             TrieNode node = _root;
             for (int i = 0; i < key.Length; i++) node = node.GetOrAddChild(key[i]);
-            added |= InsertSorted(node, s);
+            (node.Students ??= new Bucket()).Add(entry);              // O(1), sắp lười
         }
-        if (added) Count++;
-    }
-
-    // Chèn vào danh sách sinh viên của nút, giữ thứ tự; bỏ qua nếu đã có (vd. tên "A B B").
-    private static bool InsertSorted(TrieNode node, Student s)
-    {
-        StudentNode? prev = null, cur = node.Students;
-        while (cur != null && CompareStudents(cur.Value, s) < 0) { prev = cur; cur = cur.Next; }
-        for (var x = cur; x != null && CompareStudents(x.Value, s) == 0; x = x.Next)
-            if (ReferenceEquals(x.Value, s)) return false;
-
-        var sn = new StudentNode(s, cur);
-        if (prev == null) node.Students = sn; else prev.Next = sn;
-        return true;
+        Count++;
     }
 
     /// <summary>
@@ -159,10 +227,8 @@ public class NameTrie
         }
 
         TrieNode end = path[key.Length];
-        StudentNode? prev = null, cur = end.Students;
-        while (cur != null && !ReferenceEquals(cur.Value, s)) { prev = cur; cur = cur.Next; }
-        if (cur == null) return false;
-        if (prev == null) end.Students = cur.Next; else prev.Next = cur.Next;
+        if (end.Students == null || !end.Students.Remove(s)) return false;
+        if (end.Students.Count == 0) end.Students = null;
 
         // Nút không còn sinh viên lẫn con -> cắt khỏi cha; gặp nút còn dùng thì dừng
         for (int i = key.Length; i > 0 && path[i].IsDead; i--)
@@ -192,10 +258,15 @@ public class NameTrie
     // DFS tiền thứ tự: sinh viên ở nút hiện tại trước (khóa ngắn hơn), rồi các con theo a→z.
     private static void Dfs(TrieNode node, DynamicArray<Student> result, StudentHashTable seen, int limit)
     {
-        for (var x = node.Students; x != null; x = x.Next)
+        if (node.Students is { } bucket)
         {
-            if (result.Count >= limit) return;
-            if (seen.Add(x.Value)) result.Add(x.Value);
+            Entry[] items = bucket.Sorted();   // sắp lười nếu ngăn vừa bị sửa
+            int n = bucket.Count;
+            for (int i = 0; i < n; i++)
+            {
+                if (result.Count >= limit) return;
+                if (seen.Add(items[i].Student)) result.Add(items[i].Student);
+            }
         }
         for (TrieNode? c = node.FirstChild; c != null; c = c.NextSibling)
         {
