@@ -125,7 +125,6 @@
                         <th class="c-no">@(mode == Mode.TopK ? "Rank" : "No.")</th>
                         <th class="c-sid">@SortHeader("SID", "id")</th>
                         <th class="c-name">@SortHeader("Name", "name")</th>
-                        <th class="c-major">Major</th>
                         <th class="c-gpa">@SortHeader("GPA / Grade", "gpa")</th>
                         <th class="c-act">Manipulate</th>
                     </tr>
@@ -134,7 +133,7 @@
                     @if (rows.Count == 0)
                     {
                         <tr class="empty">
-                            <td colspan="6">
+                            <td colspan="5">
                                 @(Svc.Count == 0 ? "The list is empty. Add a student or import a CSV file to start." : "No students match this search.")
                                 @if (Svc.Count > 0) { <button class="link" @onclick="ShowAll">Show all students</button> }
                             </td>
@@ -162,7 +161,6 @@
                             </td>
                             <td class="c-sid">@s.Sid</td>
                             <td class="c-name">@s.HoTen</td>
-                            <td class="c-major">@if (s.Major.Length > 0) { <span class="pill-major">@s.Major</span> } else { <span class="muted">–</span> }</td>
                             <td class="c-gpa"><span class="gpa">@Fmt(s.Gpa)</span><span class="grade grade-@grade.Css">@grade.Label</span></td>
                             <td class="c-act">
                                 <button class="icon-btn edit" @onclick="() => OpenEdit(s)" aria-label="Edit @s.HoTen"><Icon Name="gear" /></button>
@@ -223,16 +221,8 @@
                     <input id="f-sid" @bind="fSid" disabled="@(modal == Modal.Edit)" placeholder="DH250021" autocomplete="off" />
                     <label for="f-name">Student name <em>*</em></label>
                     <input id="f-name" @bind="fName" placeholder="Nguyễn Văn An" autocomplete="off" />
-                    <div class="form-row">
-                        <div>
-                            <label for="f-major">Class / Major <em>*</em></label>
-                            <input id="f-major" @bind="fMajor" placeholder="CS0002" autocomplete="off" />
-                        </div>
-                        <div>
-                            <label for="f-gpa">GPA (0.00 - 4.00) <em>*</em></label>
-                            <input id="f-gpa" @bind="fGpa" placeholder="3.50" inputmode="decimal" autocomplete="off" />
-                        </div>
-                    </div>
+                    <label for="f-gpa">GPA (0.00 - 4.00) <em>*</em></label>
+                    <input id="f-gpa" class="input-gpa" @bind="fGpa" placeholder="3.50" inputmode="decimal" autocomplete="off" />
                     @if (formError != null) { <p class="form-error" role="alert">@formError</p> }
                 </div>
                 <div class="dialog-actions">
@@ -269,7 +259,7 @@
                     {
                         <Icon Name="file" />
                         <b>Choose a CSV file or drop it here</b>
-                        <span>Columns: SID, name, GPA, major (optional). Comma, semicolon or tab separated.</span>
+                        <span>Columns: SID, name, GPA (other columns are ignored). Comma, semicolon or tab separated.</span>
                     }
                 </div>
                 @if (csvBusy == null && csvParsed != null && csvParsed.Skipped.Count > 0)
@@ -333,7 +323,7 @@
     // Hộp thoại
     private Modal modal;
     private Student? deleteTarget;
-    private string fSid = "", fName = "", fMajor = "", fGpa = "";
+    private string fSid = "", fName = "", fGpa = "";
     private string? formError;
     private ImportMode csvMode = ImportMode.Merge;
     private string csvFileName = "";
@@ -498,13 +488,13 @@
 
     private void OpenAdd()
     {
-        (fSid, fName, fMajor, fGpa, formError) = ("", "", "", "", null);
+        (fSid, fName, fGpa, formError) = ("", "", "", null);
         modal = Modal.Add;
     }
 
     private void OpenEdit(Student s)
     {
-        (fSid, fName, fMajor, fGpa, formError) = (s.Sid, s.HoTen, s.Major, Fmt(s.Gpa), null);
+        (fSid, fName, fGpa, formError) = (s.Sid, s.HoTen, Fmt(s.Gpa), null);
         modal = Modal.Edit;
     }
 
@@ -526,13 +516,12 @@
     private void SaveForm()
     {
         // Kiểm tra ngay trên form để báo lỗi rõ ràng, trước khi gọi StudentService.
-        string id = fSid.Trim(), name = fName.Trim(), major = fMajor.Trim();
+        string id = fSid.Trim(), name = fName.Trim();
         double? gpa;
         try { gpa = ParseGpa(fGpa, "GPA"); }
         catch (FormatException e) { formError = e.Message; return; }
         formError = id.Length == 0 ? "Enter the student ID."
                   : name.Length == 0 ? "Enter the student's name."
-                  : major.Length == 0 ? "Enter the class or major."
                   : gpa == null ? "Enter the GPA."
                   : gpa < 0 || gpa > 4 ? "GPA must be between 0.00 and 4.00."
                   : null;
@@ -543,13 +532,13 @@
             Student s;
             if (modal == Modal.Add)
             {
-                s = Svc.Insert(id, name, gpa!.Value, major);
+                s = Svc.Insert(id, name, gpa!.Value);
                 State.Save();
                 Toast($"Added {s.HoTen}", true);
             }
             else
             {
-                s = Svc.Update(id, name, gpa, major);
+                s = Svc.Update(id, name, gpa);
                 State.Save();
                 Toast($"Successfully updated {s.HoTen}", true);
             }

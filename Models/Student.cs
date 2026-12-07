@@ -10,19 +10,12 @@ public class Student
     public string Sid { get; }
     public string HoTen { get; internal set; }
     public double Gpa { get; internal set; }
-    /// <summary>Lớp / ngành (vd "CS0002"). Không bắt buộc, không thuộc chỉ mục nào; "" nếu chưa có.</summary>
-    public string Major { get; internal set; } = "";
 
-    public Student(string sid, string hoTen, double gpa, string? major = null)
+    public Student(string sid, string hoTen, double gpa)
     {
         // Luôn đi qua Validate => không thể tồn tại Student không hợp lệ.
         (Sid, HoTen, Gpa) = Validate(sid, hoTen, gpa);
-        Major = CleanMajor(major);
     }
-
-    /// <summary>Chuẩn hóa lớp/ngành: bỏ khoảng trắng thừa, viết hoa. null -> "".</summary>
-    public static string CleanMajor(string? major) =>
-        string.IsNullOrWhiteSpace(major) ? "" : Regex.Replace(major.Trim(), @"\s+", " ").ToUpperInvariant();
 
     /// <summary>Chuẩn hóa và kiểm tra dữ liệu; ném ArgumentException nếu sai.</summary>
     public static (string Sid, string HoTen, double Gpa) Validate(string sid, string hoTen, double gpa)

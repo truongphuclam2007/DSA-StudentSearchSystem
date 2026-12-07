@@ -189,46 +189,28 @@ public class CsvImportTests
         Assert.Equal(20, svc.Count);
     }
 
-    // ---- Lớp / ngành (không bắt buộc) ----
+    // ---- Cột thừa bị bỏ qua; không tiêu đề thì tự tìm cột GPA ----
     [Theory]
-    [InlineData("sid,hoTen,gpa,lop\nA,An,3.5,cs0002\nB,Bình,2,\n")]   // có tiêu đề, ô trống
-    [InlineData("MSSV;Họ tên;Ngành;GPA\nA;An;CS0002;3,5\nB;Bình;;2")]  // cột ở giữa
-    [InlineData("A,An,3.5, cs0002 \nB,Bình,2")]                         // không tiêu đề, cột 4
-    public void ReadsOptionalMajor(string csv)
+    // Đúng định dạng file thật: không tiêu đề, SID, họ tên, ngành, GPA (có BOM)
+    [InlineData("\uFEFF3124000001,Trần Phương Quân,Data Science,2.94\n3124000002,Lý Thanh Thu,Financial Technology,4\n")]
+    [InlineData("3124000001;Trần Phương Quân;Data Science;2,94\r\n3124000002;Lý Thanh Thu;Financial Technology;4")]
+    // Có tiêu đề: cột ngành (không còn dùng) đứng giữa -> bỏ qua
+    [InlineData("SID,Họ tên,Ngành,GPA\n3124000001,Trần Phương Quân,Data Science,2.94\n3124000002,Lý Thanh Thu,Financial Technology,4")]
+    // Không tiêu đề, GPA ở cột 3, cột thừa phía sau
+    [InlineData("3124000001,Trần Phương Quân,2.94,Data Science\n3124000002,Lý Thanh Thu,4,Financial Technology")]
+    public void ExtraColumnsAreIgnored(string csv)
     {
-        var p = CsvImport.Parse(csv);
-        Assert.True(p.HasMajor);
-        Assert.Equal("CS0002", p.Incoming.FindById("A")!.Major); // chuẩn hóa: bỏ khoảng trắng thừa, viết hoa
-        Assert.Equal("", p.Incoming.FindById("B")!.Major);
+        var (incoming, skipped) = CsvImport.Parse(csv);
+        Assert.Empty(skipped);
+        Assert.Equal([("3124000001", "Trần Phương Quân", 2.94), ("3124000002", "Lý Thanh Thu", 4.0)], Data(incoming));
     }
 
     [Fact]
-    public void FileWithoutMajorKeepsExistingMajors()
+    public void GuessedGpaColumnStillReportsBadRows()
     {
-        var svc = new StudentService();
-        svc.Insert("A", "An", 3, "CS0002");
-        svc.Insert("B", "Bình", 2, "BA0001");
-        var csv = "A,An,3.9\nB,Bình,2\nC,Chi,1";
-
-        var merged = CsvImport.Import(svc, csv, ImportMode.Merge);
-        Assert.Equal((1, 1, 1), (merged.Added, merged.Updated, merged.Unchanged)); // B giữ nguyên dù file không có lớp
-        Assert.Equal("CS0002", svc.FindById("A")!.Major);
-        Assert.Equal("BA0001", svc.FindById("B")!.Major);
-
-        var replaced = CsvImport.Import(svc, csv, ImportMode.Replace);
-        Assert.Equal("CS0002", replaced.Service.FindById("A")!.Major);
-        Assert.Equal("BA0001", replaced.Service.FindById("B")!.Major);
-        Assert.Equal("", replaced.Service.FindById("C")!.Major);
-    }
-
-    [Fact]
-    public void FileWithMajorUpdatesMajor()
-    {
-        var svc = new StudentService();
-        svc.Insert("A", "An", 3, "CS0002");
-        var r = CsvImport.Import(svc, "sid,hoTen,gpa,major\nA,An,3,DS0001", ImportMode.Merge);
-        Assert.Equal(1, r.Updated);
-        Assert.Equal("DS0001", svc.FindById("A")!.Major);
+        var (incoming, skipped) = CsvImport.Parse("A,An,Data Science,3.5\nB,Bình,Math,abc\nC,Chi,Math,2");
+        Assert.Equal(["A", "C"], incoming.ListAll().Select(s => s.Sid));
+        Assert.Equal(["Dòng 2"], skipped.Select(m => m.Split(':')[0]));
     }
 
     [Fact]

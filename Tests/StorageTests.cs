@@ -24,26 +24,24 @@ public class StorageTests
     }
 
     [Fact]
-    public void MajorSurvivesSaveLoadAndOldFilesStillLoad()
+    public void SaveUsesSidAndOldFilesStillLoad()
     {
         var src = new StudentService();
-        src.Insert("A", "An", 3, " cs0002 ");
+        src.Insert("A", "An", 3);
         src.Insert("B", "Bình", 2);
         var path = Path.GetTempFileName();
         try
         {
             JsonStorage.Save(src, path);
             var (loaded, _) = JsonStorage.Load(path);
-            Assert.Equal("CS0002", loaded.FindById("A")!.Major);
-            Assert.Equal("", loaded.FindById("B")!.Major);
+            Assert.Equal(2, loaded.Count);
 
             Assert.Contains("\"sid\"", File.ReadAllText(path));      // ghi theo tên trường mới
             Assert.DoesNotContain("mssv", File.ReadAllText(path));
 
-            File.WriteAllText(path, """[{"mssv":"C","hoTen":"Chi","gpa":1}]"""); // file cũ: "mssv", chưa có major
-            var old = JsonStorage.Load(path).Service.FindById("C");
-            Assert.NotNull(old);
-            Assert.Equal("", old.Major);
+            // File cũ: mã ghi là "mssv", còn có trường "major" (đã bỏ) -> vẫn nạp được, trường lạ bị bỏ qua.
+            File.WriteAllText(path, """[{"mssv":"C","hoTen":"Chi","gpa":1,"major":"CS0002"}]""");
+            Assert.Equal("Chi", JsonStorage.Load(path).Service.FindById("C")!.HoTen);
         }
         finally { File.Delete(path); }
     }

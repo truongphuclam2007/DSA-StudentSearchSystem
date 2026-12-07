@@ -31,11 +31,10 @@ Giao diện theo bản thiết kế PM.pdf (chữ Anton + Be Vietnam Pro, ảnh 
 - Bảng kết quả phân trang 10 dòng; khi "Show all" có thể bấm tiêu đề SID / Name / GPA để sắp xếp (tên theo **tên → họ**, đúng bảng chữ cái tiếng Việt).
 - Xếp loại: Excellent ≥ 3.6, Very good ≥ 3.2, Good ≥ 2.5, Average ≥ 2.0, Weak < 2.0.
 - Thêm / sửa (hộp thoại, SID không sửa được) / xóa (hộp thoại xác nhận hiện SID và tên thật). Có thông báo thành công / lỗi, ví dụ trùng SID.
-- Mỗi sinh viên có thêm **Class / Major** (không thuộc chỉ mục nào; dữ liệu cũ chưa có thì để trống).
-- **Import CSV** (cột SID, tên, GPA, lớp/ngành tùy chọn; có hoặc không dòng tiêu đề; phân cách `,` `;` hoặc tab; GPA `3.45` hay `3,45`; UTF-8 hoặc Windows-1258), hai chế độ:
+- **Import CSV** (cột SID, tên, GPA; cột khác bị bỏ qua; có hoặc không dòng tiêu đề — không có thì tự tìm cột GPA; phân cách `,` `;` hoặc tab; GPA `3.45` hay `3,45`; UTF-8 hoặc Windows-1258), hai chế độ:
   - **Merge**: SID đã có thì cập nhật, SID mới thì thêm, sinh viên không có trong file giữ nguyên.
   - **Replace**: hiện trước số sinh viên thêm / đổi / bị xóa; file không có dòng hợp lệ nào thì từ chối.
-  File không có cột lớp/ngành thì lớp/ngành đang có được giữ nguyên. Dòng lỗi bị bỏ qua và liệt kê kèm số dòng.
+  Dòng lỗi bị bỏ qua và liệt kê kèm số dòng. File lớn (tối đa 50 MB) hiện "Loading..." trong lúc đọc / nhập.
 
 ## Chạy
 
