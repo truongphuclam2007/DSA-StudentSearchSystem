@@ -1,5 +1,6 @@
 @page "/"
 @using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
 @using StudentIndex.Core
 @inject AppState State
 
@@ -22,6 +23,7 @@
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
     th { background: #f0f2f5; } td.num { text-align: right; font-variant-numeric: tabular-nums; }
     .hint { font-size: 12px; color: #777; }
+    .skipped { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #991b1b; max-height: 160px; overflow-y: auto; }
 </style>
 
 <main>
@@ -102,6 +104,43 @@
                 <div class="hint">Không có gợi ý.</div>
             }
         </div>
+
+        @* ---- Nhập CSV ---- *@
+        <div class="card">
+            <h2>Nhập từ file CSV</h2>
+            <label>Chế độ</label>
+            <select value="@csvMode" @onchange="ChangeCsvMode">
+                <option value="@ImportMode.Merge">Gộp — thêm MSSV mới, cập nhật MSSV đã có</option>
+                <option value="@ImportMode.Replace">Thay thế toàn bộ danh sách</option>
+            </select>
+            <label>File (.csv)</label>
+            <InputFile OnChange="OnCsvSelected" accept=".csv,.txt" />
+            @if (csvParsed != null)
+            {
+                <div class="hint">@csvFileName: @csvParsed.Incoming.Count dòng hợp lệ, @csvParsed.Skipped.Count dòng lỗi.</div>
+            }
+            <div class="hint">Cột: MSSV, Họ tên, GPA (có hoặc không có dòng tiêu đề). Phân cách bằng dấu phẩy, chấm phẩy hoặc tab.</div>
+            @if (replacePreview != null)
+            {
+                <div class="confirm">
+                    Thay <b>@Svc.Count</b> sinh viên hiện tại bằng <b>@replacePreview.Service.Count</b> sinh viên trong file:
+                    @replacePreview.Added mới, @replacePreview.Updated thay đổi, @replacePreview.Unchanged giữ nguyên,
+                    <b>@replacePreview.Removed bị xóa</b> vì không có trong file. Chắc chắn?
+                </div>
+                <button class="red" @onclick="ConfirmReplace">Xác nhận thay thế</button>
+                <button class="gray" @onclick="CancelReplace">Hủy</button>
+            }
+            else
+            {
+                <button @onclick="ImportCsv">Nhập</button>
+            }
+            @if (csvSkipped.Count > 0)
+            {
+                <ul class="skipped">
+                    @foreach (var line in csvSkipped) { <li>@line</li> }
+                </ul>
+            }
+        </div>
     </div>
 
     @* ---- Kết quả / danh sách ---- *@
@@ -147,6 +186,14 @@
     private bool isError;
     private Student? pendingDelete;   // sinh viên THẬT sẽ bị xóa, hiện ra để người dùng xác nhận
 
+    // Nhập CSV
+    private const long MaxCsvBytes = 5 * 1024 * 1024;
+    private ImportMode csvMode = ImportMode.Merge;
+    private string csvFileName = "";
+    private CsvParseResult? csvParsed;              // file đã đọc, chưa áp vào danh sách
+    private CsvImportResult? replacePreview;        // Replace: số liệu cho bước xác nhận (chưa áp)
+    private DynamicArray<string> csvSkipped = new(); // dòng lỗi của file đang chọn
+
     protected override void OnInitialized() => ShowAll();
 
     private void Insert() => Run(() =>
@@ -189,6 +236,65 @@
 
     // Đổi MSSV/tên hoặc bấm Hủy thì bỏ bước xác nhận đang chờ.
     private void CancelDelete() => pendingDelete = null;
+
+    // Chọn file: đọc + kiểm tra ngay (chưa đụng tới danh sách) để hiện số dòng hợp lệ / lỗi.
+    private async Task OnCsvSelected(InputFileChangeEventArgs e)
+    {
+        csvParsed = null;
+        replacePreview = null;
+        csvSkipped = new();
+        csvFileName = e.File.Name;
+        try
+        {
+            if (e.File.Size > MaxCsvBytes) throw new ArgumentException($"File quá lớn (tối đa {MaxCsvBytes / 1024 / 1024} MB).");
+            using var buffer = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(MaxCsvBytes)) await stream.CopyToAsync(buffer);
+            csvParsed = CsvImport.Parse(CsvImport.Decode(buffer.ToArray()));
+            csvSkipped = csvParsed.Skipped;
+            message = $"Đã đọc {csvFileName}: {csvParsed.Incoming.Count} dòng hợp lệ, {csvParsed.Skipped.Count} dòng lỗi. Bấm Nhập để áp dụng.";
+            isError = csvParsed.Incoming.Count == 0;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+            Fail($"Không đọc được {csvFileName}: {ex.Message}");
+        }
+    }
+
+    private void ChangeCsvMode(ChangeEventArgs e)
+    {
+        csvMode = Enum.Parse<ImportMode>(e.Value?.ToString() ?? nameof(ImportMode.Merge));
+        replacePreview = null;
+    }
+
+    // Gộp: áp luôn. Thay thế: tính trước số liệu (không sửa gì) rồi chờ xác nhận.
+    private void ImportCsv() => Run(() =>
+    {
+        var parsed = csvParsed ?? throw new ArgumentException("Hãy chọn file CSV trước.");
+        if (csvMode == ImportMode.Replace)
+        {
+            replacePreview = CsvImport.Apply(Svc, parsed, ImportMode.Replace); // Replace không sửa danh sách hiện tại
+            return "Kiểm tra lại trước khi thay thế toàn bộ danh sách.";
+        }
+        return FinishImport(State.ImportCsv(parsed, ImportMode.Merge));
+    });
+
+    private void ConfirmReplace() => Run(() =>
+    {
+        var parsed = csvParsed ?? throw new ArgumentException("Hãy chọn file CSV trước.");
+        replacePreview = null;
+        return FinishImport(State.ImportCsv(parsed, ImportMode.Replace));
+    });
+
+    private void CancelReplace() => replacePreview = null;
+
+    private string FinishImport(CsvImportResult r)
+    {
+        csvParsed = null; // mỗi file chỉ nhập một lần; muốn nhập lại thì chọn lại file
+        ShowAll();
+        string removed = r.Mode == ImportMode.Replace ? $", xóa {r.Removed}" : "";
+        return $"Đã nhập {csvFileName} ({(r.Mode == ImportMode.Merge ? "gộp" : "thay thế")}): " +
+               $"thêm {r.Added}, cập nhật {r.Updated}, giữ nguyên {r.Unchanged}{removed}, bỏ qua {r.Skipped.Count} dòng lỗi.";
+    }
 
     private void FindById() => Run(() =>
     {
