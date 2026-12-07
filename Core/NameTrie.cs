@@ -3,16 +3,18 @@ using StudentIndex.Models;
 namespace StudentIndex.Core;
 
 /// <summary>
-/// Secondary Index theo Họ tên.
+/// Secondary Index theo Họ tên (tự cài hoàn toàn, không dùng collection của thư viện).
 /// - Mỗi cạnh ứng với 1 ký tự của tên đã chuẩn hóa (chữ thường, gộp khoảng trắng).
 /// - Các tên cùng tiền tố dùng chung đường đi từ gốc.
-/// - Nút kết thúc tên lưu danh sách liên kết các Student trùng tên.
-/// Con của một nút được lưu dạng danh sách liên kết (first-child / next-sibling)
-/// nên hỗ trợ mọi ký tự (kể cả tiếng Việt có dấu) mà không cần mảng 65536 phần tử.
+/// - Nút kết thúc một khóa lưu danh sách liên kết các Student (nhiều người trùng tên).
+/// - Ngoài họ tên đầy đủ, MỖI TỪ phía sau cũng là một khóa riêng, nên gõ "an"
+///   sẽ ra "Nguyễn Văn An":  "Nguyễn Văn An" -> "nguyễn văn an", "văn", "an".
+/// - Con của một nút là danh sách liên kết (first-child / next-sibling) được giữ
+///   TĂNG DẦN theo ký tự, nên DFS tiền thứ tự trả kết quả đúng thứ tự chữ cái.
 /// </summary>
 public class NameTrie
 {
-    // Danh sách liên kết đơn các sinh viên tại nút cuối
+    // Danh sách liên kết đơn các sinh viên tại nút cuối của một khóa
     private sealed class StudentNode
     {
         public readonly Student Value;
@@ -23,27 +25,30 @@ public class NameTrie
     private sealed class TrieNode
     {
         public readonly char Ch;
-        public TrieNode? FirstChild;   // con đầu tiên
-        public TrieNode? NextSibling;  // anh em kế tiếp
-        public StudentNode? Students;  // != null  <=> có tên kết thúc tại đây
-        public int SubtreeCount;       // số sinh viên trong cây con (kể cả nút này)
+        public TrieNode? FirstChild;   // con có ký tự nhỏ nhất
+        public TrieNode? NextSibling;  // anh em kế tiếp (ký tự lớn hơn)
+        public StudentNode? Students;  // != null <=> có khóa kết thúc tại đây
 
         public TrieNode(char ch) { Ch = ch; }
 
         public TrieNode? GetChild(char c)
         {
-            for (TrieNode? x = FirstChild; x != null; x = x.NextSibling)
+            // Danh sách con đã sắp tăng dần -> gặp ký tự lớn hơn c thì dừng sớm
+            for (TrieNode? x = FirstChild; x != null && x.Ch <= c; x = x.NextSibling)
                 if (x.Ch == c) return x;
             return null;
         }
 
+        /// <summary>Lấy con theo ký tự; chưa có thì chèn vào ĐÚNG VỊ TRÍ để danh sách luôn tăng dần.</summary>
         public TrieNode GetOrAddChild(char c)
         {
-            TrieNode? x = GetChild(c);
-            if (x != null) return x;
-            x = new TrieNode(c) { NextSibling = FirstChild };
-            FirstChild = x;
-            return x;
+            TrieNode? prev = null, cur = FirstChild;
+            while (cur != null && cur.Ch < c) { prev = cur; cur = cur.NextSibling; }
+            if (cur != null && cur.Ch == c) return cur;
+
+            var node = new TrieNode(c) { NextSibling = cur };
+            if (prev == null) FirstChild = node; else prev.NextSibling = node;
+            return node;
         }
 
         public void RemoveChild(TrieNode child)
@@ -52,11 +57,43 @@ public class NameTrie
             for (TrieNode? x = FirstChild; x != null; x = x.NextSibling)
                 if (x.NextSibling == child) { x.NextSibling = child.NextSibling; return; }
         }
+
+        public bool IsDead => Students == null && FirstChild == null;
+    }
+
+    // Mảng động tự cài để gom kết quả (không dùng List<T>)
+    private sealed class ResultBuffer(int limit)
+    {
+        private Student[] _items = new Student[limit < 16 ? Math.Max(limit, 1) : 16];
+        public int Count { get; private set; }
+        public bool Full => Count >= limit;
+
+        public void Add(Student s)
+        {
+            if (Count == _items.Length)
+            {
+                var bigger = new Student[_items.Length * 2];
+                for (int i = 0; i < Count; i++) bigger[i] = _items[i];
+                _items = bigger;
+            }
+            _items[Count++] = s;
+        }
+
+        public Student[] ToArray()
+        {
+            var r = new Student[Count];
+            for (int i = 0; i < Count; i++) r[i] = _items[i];
+            return r;
+        }
     }
 
     private readonly TrieNode _root = new('\0');
 
-    public int Count => _root.SubtreeCount;
+    /// <summary>Số sinh viên đang được đánh chỉ mục.</summary>
+    public int Count { get; private set; }
+
+    /// <summary>Dùng cho test: true khi mọi nhánh đã bị cắt hết.</summary>
+    internal bool IsEmpty => _root.IsDead;
 
     /// <summary>Chuẩn hóa: bỏ khoảng trắng đầu/cuối, gộp nhiều khoảng trắng, chuyển chữ thường.</summary>
     public static string Normalize(string? s)
@@ -75,32 +112,80 @@ public class NameTrie
         return new string(buf, 0, n);
     }
 
-    /// <summary>Chèn con trỏ tới Student theo họ tên. O(L * σ) với L = độ dài tên.</summary>
+    /// <summary>
+    /// Các khóa của một tên: họ tên đầy đủ + từng từ phía sau (bỏ từ đầu vì nó
+    /// đã là tiền tố của họ tên đầy đủ). Tự tách từ, không dùng Split/LINQ.
+    /// </summary>
+    private static string[] Keys(string name)
+    {
+        string full = Normalize(name);
+        int words = 1;
+        for (int i = 0; i < full.Length; i++) if (full[i] == ' ') words++;
+
+        var keys = new string[words];          // [0] = đầy đủ, [1..] = các từ sau
+        keys[0] = full;
+        int k = 1, start = -1;                 // start = -1: bỏ qua từ đầu tiên
+        for (int i = 0; i <= full.Length; i++)
+        {
+            if (i == full.Length || full[i] == ' ')
+            {
+                if (start >= 0) keys[k++] = full.Substring(start, i - start);
+                start = i + 1;
+            }
+        }
+        return keys;
+    }
+
+    // Thứ tự các sinh viên trong cùng một nút: theo họ tên rồi MSSV (kết quả ổn định)
+    private static int CompareStudents(Student a, Student b)
+    {
+        int c = string.Compare(a.HoTen, b.HoTen, StringComparison.OrdinalIgnoreCase);
+        return c != 0 ? c : string.CompareOrdinal(a.Mssv, b.Mssv);
+    }
+
+    /// <summary>Chèn con trỏ tới Student theo mọi khóa của họ tên. O(tổng độ dài khóa · σ).</summary>
     public void Insert(Student s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        string key = Normalize(s.HoTen);
-
-        TrieNode node = _root;
-        node.SubtreeCount++;
-        for (int i = 0; i < key.Length; i++)
+        bool added = false;
+        foreach (string key in Keys(s.HoTen))
         {
-            node = node.GetOrAddChild(key[i]);
-            node.SubtreeCount++;
+            TrieNode node = _root;
+            for (int i = 0; i < key.Length; i++) node = node.GetOrAddChild(key[i]);
+            added |= InsertSorted(node, s);
         }
-        node.Students = new StudentNode(s, node.Students);
+        if (added) Count++;
+    }
+
+    // Chèn vào danh sách sinh viên của nút, giữ thứ tự; bỏ qua nếu đã có (vd. tên "A B B").
+    private static bool InsertSorted(TrieNode node, Student s)
+    {
+        StudentNode? prev = null, cur = node.Students;
+        while (cur != null && CompareStudents(cur.Value, s) < 0) { prev = cur; cur = cur.Next; }
+        for (var x = cur; x != null && CompareStudents(x.Value, s) == 0; x = x.Next)
+            if (ReferenceEquals(x.Value, s)) return false;
+
+        var sn = new StudentNode(s, cur);
+        if (prev == null) node.Students = sn; else prev.Next = sn;
+        return true;
     }
 
     /// <summary>
-    /// Xóa đúng object Student (so sánh theo MSSV) khỏi Trie,
-    /// đồng thời dọn các nút không còn sinh viên nào.
+    /// Xóa đúng object Student khỏi mọi khóa của nó và cắt các nhánh trở nên rỗng.
+    /// Phải gọi TRƯỚC khi đổi HoTen (cần tên cũ để tìm đường đi).
     /// </summary>
     public bool Remove(Student s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        string key = Normalize(s.HoTen);
+        bool removed = false;
+        foreach (string key in Keys(s.HoTen)) removed |= RemoveKey(key, s);
+        if (removed) Count--;
+        return removed;
+    }
 
-        // Lưu lại đường đi để cập nhật SubtreeCount và dọn nút
+    private bool RemoveKey(string key, Student s)
+    {
+        // Lưu đường đi để dọn nút từ dưới lên
         var path = new TrieNode[key.Length + 1];
         path[0] = _root;
         for (int i = 0; i < key.Length; i++)
@@ -110,82 +195,49 @@ public class NameTrie
             path[i + 1] = next;
         }
 
-        // Xóa khỏi danh sách sinh viên tại nút cuối
         TrieNode end = path[key.Length];
-        StudentNode? prev = null;
-        StudentNode? cur = end.Students;
-        while (cur != null && cur.Value.Mssv != s.Mssv) { prev = cur; cur = cur.Next; }
+        StudentNode? prev = null, cur = end.Students;
+        while (cur != null && !ReferenceEquals(cur.Value, s)) { prev = cur; cur = cur.Next; }
         if (cur == null) return false;
-        if (prev == null) end.Students = cur.Next;
-        else prev.Next = cur.Next;
+        if (prev == null) end.Students = cur.Next; else prev.Next = cur.Next;
 
-        // Giảm SubtreeCount dọc đường đi; nút nào về 0 thì cắt khỏi cha
-        for (int i = key.Length; i >= 0; i--)
-        {
-            path[i].SubtreeCount--;
-            if (i > 0 && path[i].SubtreeCount == 0)
-                path[i - 1].RemoveChild(path[i]);
-        }
+        // Nút không còn sinh viên lẫn con -> cắt khỏi cha; gặp nút còn dùng thì dừng
+        for (int i = key.Length; i > 0 && path[i].IsDead; i--)
+            path[i - 1].RemoveChild(path[i]);
         return true;
     }
 
-    /// <summary>Đi theo prefix từ gốc rồi DFS toàn bộ cây con để gom sinh viên.</summary>
-    public Student[] SearchByPrefix(string prefix)
+    /// <summary>
+    /// Gợi ý theo tiền tố: đi theo prefix từ gốc (O(P)), rồi DFS tiền thứ tự cây con
+    /// theo thứ tự chữ cái, dừng khi đủ <paramref name="limit"/> kết quả.
+    /// </summary>
+    public Student[] SearchByPrefix(string prefix, int limit = int.MaxValue)
     {
+        if (limit <= 0) return [];
         string key = Normalize(prefix);
 
         TrieNode? node = _root;
-        for (int i = 0; i < key.Length && node != null; i++)
-            node = node.GetChild(key[i]);
-        if (node == null || node.SubtreeCount == 0) return Array.Empty<Student>();
+        for (int i = 0; i < key.Length && node != null; i++) node = node.GetChild(key[i]);
+        if (node == null) return [];
 
-        // SubtreeCount cho biết chính xác số kết quả -> cấp phát mảng 1 lần
-        var result = new Student[node.SubtreeCount];
-        int k = 0;
-        Collect(node, result, ref k);
-        return result;
+        var result = new ResultBuffer(limit);
+        var seen = new StudentHashTable();     // loại trùng: 1 sinh viên có thể khớp nhiều khóa
+        Dfs(node, result, seen);
+        return result.ToArray();
     }
 
-    /// <summary>Tìm chính xác theo họ tên đầy đủ.</summary>
-    public Student[] SearchExact(string name)
+    // DFS tiền thứ tự: sinh viên ở nút hiện tại trước (khóa ngắn hơn), rồi các con theo a→z.
+    private static void Dfs(TrieNode node, ResultBuffer result, StudentHashTable seen)
     {
-        string key = Normalize(name);
-        TrieNode? node = _root;
-        for (int i = 0; i < key.Length && node != null; i++)
-            node = node.GetChild(key[i]);
-        if (node == null || node.Students == null) return Array.Empty<Student>();
-
-        int n = 0;
-        for (var x = node.Students; x != null; x = x.Next) n++;
-        var result = new Student[n];
-        int k = 0;
-        for (var x = node.Students; x != null; x = x.Next) result[k++] = x.Value;
-        return result;
-    }
-
-    /// <summary>DFS bằng stack tự cài (mảng) để tránh tràn stack với tên dài.</summary>
-    private static void Collect(TrieNode start, Student[] result, ref int k)
-    {
-        var stack = new TrieNode[16];
-        int top = 0;
-        stack[top++] = start;
-
-        while (top > 0)
+        for (var x = node.Students; x != null; x = x.Next)
         {
-            TrieNode node = stack[--top];
-            for (var x = node.Students; x != null; x = x.Next)
-                result[k++] = x.Value;
-
-            for (TrieNode? c = node.FirstChild; c != null; c = c.NextSibling)
-            {
-                if (top == stack.Length)
-                {
-                    var bigger = new TrieNode[stack.Length * 2];
-                    Array.Copy(stack, bigger, stack.Length);
-                    stack = bigger;
-                }
-                stack[top++] = c;
-            }
+            if (result.Full) return;
+            if (seen.Add(x.Value)) result.Add(x.Value);
+        }
+        for (TrieNode? c = node.FirstChild; c != null; c = c.NextSibling)
+        {
+            if (result.Full) return;
+            Dfs(c, result, seen);
         }
     }
 }

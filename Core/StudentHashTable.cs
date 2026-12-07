@@ -37,7 +37,7 @@ public class StudentHashTable
     }
 
     /// <summary>Polynomial Rolling Hash: Σ c_i * P^(n-1-i) mod capacity (Horner).</summary>
-    private static int Hash(string key, int capacity)
+    internal static int Hash(string key, int capacity)
     {
         ulong h = 0;
         ulong m = (ulong)capacity;
@@ -124,4 +124,7 @@ public class StudentHashTable
                 result[k++] = cur.Value;
         return result;
     }
+
+    /// <summary>Tất cả sinh viên (thứ tự không xác định). O(n + capacity).</summary>
+    public IEnumerable<Student> Items() => ToArray();
 }
