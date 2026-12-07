@@ -108,16 +108,23 @@
 
         <div class="panel-foot">
             <div class="mode"><span class="mode-label">Mode</span><span class="mode-chip">@modeLabel</span></div>
-            <div class="metrics">
-                <span class="found"><b>@rows.Count</b> students found</span>
-                <span class="sep" aria-hidden="true"></span>
-                <span class="time"><Icon Name="clock" />Time <b>@elapsedMs.ToString("0.000", CultureInfo.InvariantCulture)</b> <i>ms</i></span>
+            <div class="metrics" aria-live="polite">
+                @if (loading)
+                {
+                    <span class="loading"><span class="spinner" aria-hidden="true"></span>Loading...</span>
+                }
+                else
+                {
+                    <span class="found"><b>@rows.Count</b> students found</span>
+                    <span class="sep" aria-hidden="true"></span>
+                    <span class="time"><Icon Name="clock" />Time <b>@elapsedMs.ToString("0.000", CultureInfo.InvariantCulture)</b> <i>ms</i></span>
+                }
             </div>
         </div>
     </section>
 
     @* ---- Bảng kết quả ---- *@
-    <section class="panel table-panel">
+    <section class="panel table-panel @(loading ? "loading" : null)" aria-busy="@(loading ? "true" : "false")">
         <div class="table-scroll">
             <table class="results">
                 <thead>
@@ -130,7 +137,11 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (rows.Count == 0)
+                    @if (rows.Count == 0 && loading)
+                    {
+                        <tr class="empty"><td colspan="5">Loading...</td></tr>
+                    }
+                    else if (rows.Count == 0)
                     {
                         <tr class="empty">
                             <td colspan="5">
@@ -315,6 +326,8 @@
     private DynamicArray<Student> rows = new();
     private double elapsedMs;
     private int page;
+    private bool loading;   // truy vấn đang chạy nền: hiện "Loading...", bảng cũ vẫn xem được
+    private int queryRun;   // số thứ tự lần chạy; kết quả của lần cũ hơn lần mới nhất bị bỏ
 
     // Số liệu
     private double averageGpa, highestGpa;
@@ -339,43 +352,44 @@
     private int toastKey;
     private CancellationTokenSource? toastTimer;
 
-    protected override void OnInitialized() => ShowAll();
+    protected override Task OnInitializedAsync() => ShowAll();
 
     // ================================================================ Tìm kiếm
 
-    private void ShowAll()
+    private Task ShowAll()
     {
         mode = Mode.All;
         modeLabel = sortBy switch { "name" => "Show all, by name", "gpa" => "Show all, by GPA", _ => "Show all" };
-        Query(() => Svc.ListAll(sortBy));
+        string by = sortBy;
+        return Query(() => Svc.ListAll(by));
     }
 
-    private void FindSid()
+    private async Task FindSid()
     {
         var id = sidQuery.Trim();
         if (id.Length == 0) { Toast("Enter a student ID to search", false); return; }
         mode = Mode.Sid;
         modeLabel = $"SID {id}";
-        Query(() =>
+        bool done = await Query(() =>
         {
             var list = new DynamicArray<Student>();
             if (Svc.FindById(id) is { } s) list.Add(s);
             return list;
         });
-        if (rows.Count == 0) Toast($"No student with SID {id}", false);
+        if (done && rows.Count == 0) Toast($"No student with SID {id}", false);
     }
 
-    private void FindName()
+    private Task FindName()
     {
         var q = nameQuery.Trim();
         suggestions = [];
-        if (q.Length == 0) { Toast("Type part of a name to search", false); return; }
+        if (q.Length == 0) { Toast("Type part of a name to search", false); return Task.CompletedTask; }
         mode = Mode.Name;
         modeLabel = $"Name “{q}”";
-        Query(() => DynamicArray<Student>.From(Svc.SuggestNames(q, Math.Max(1, Svc.Count))));
+        return Query(() => DynamicArray<Student>.From(Svc.SuggestNames(q, Math.Max(1, Svc.Count))));
     }
 
-    private void FindGpa()
+    private Task FindGpa()
     {
         double lo, hi;
         try
@@ -383,54 +397,79 @@
             lo = ParseGpa(gpaFrom, "From") ?? 0.0;
             hi = ParseGpa(gpaTo, "To") ?? 4.0;
         }
-        catch (FormatException e) { Toast(e.Message, false); return; }
-        if (lo > hi) { Toast("“From” must not be greater than “To”", false); return; }
+        catch (FormatException e) { Toast(e.Message, false); return Task.CompletedTask; }
+        if (lo > hi) { Toast("“From” must not be greater than “To”", false); return Task.CompletedTask; }
         mode = Mode.Gpa;
         modeLabel = $"GPA {Fmt(lo)} - {Fmt(hi)}";
-        Query(() => Svc.FindByGpa(low: lo, high: hi));
+        return Query(() => Svc.FindByGpa(low: lo, high: hi));
     }
 
-    private void FindTop()
+    private Task FindTop()
     {
-        if (!int.TryParse(topK.Trim(), out int k) || k < 1) { Toast("K must be a whole number of 1 or more", false); return; }
+        if (!int.TryParse(topK.Trim(), out int k) || k < 1) { Toast("K must be a whole number of 1 or more", false); return Task.CompletedTask; }
         mode = Mode.TopK;
         modeLabel = $"Top {k} GPA";
-        Query(() => Svc.TopK(k));
+        return Query(() => Svc.TopK(k));
     }
 
     // Chạy truy vấn, đo thời gian, về trang 1. Truy vấn được nhớ để chạy lại sau khi sửa dữ liệu.
-    private void Query(Func<DynamicArray<Student>> q)
+    // Trả về false nếu đã có truy vấn mới hơn thay chỗ (kết quả lần này bị bỏ).
+    private Task<bool> Query(Func<DynamicArray<Student>> q)
     {
         lastQuery = q;
         page = 0;
-        Rerun();
+        return Rerun();
     }
 
-    private void Rerun()
+    /// <summary>
+    /// Chạy lại truy vấn gần nhất trên luồng nền. Với 1 triệu sinh viên một truy vấn có thể
+    /// mất vài giây (vd. GPA 0 - 4 phải sắp cả triệu người): trong lúc đó trang hiện "Loading..."
+    /// và vẫn bấm được, thay vì đứng im.
+    /// </summary>
+    private async Task<bool> Rerun()
     {
-        long t0 = Stopwatch.GetTimestamp();
-        rows = lastQuery();
-        elapsedMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        page = Math.Clamp(page, 0, Math.Max(0, PageCount - 1));
-        RefreshStats();
+        int run = ++queryRun;
+        var q = lastQuery;
+        loading = true;
+        StateHasChanged();
+        try
+        {
+            var (result, ms, stats) = await Task.Run(() =>
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                var r = q();
+                double elapsed = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                return (r, elapsed, ComputeStats());
+            });
+            if (run != queryRun) return false;   // người dùng đã bấm tìm cái khác trong lúc chờ
+            rows = result;
+            elapsedMs = ms;
+            (highestGpa, distinctions, averageGpa) = stats;
+            page = Math.Clamp(page, 0, Math.Max(0, PageCount - 1));
+            return true;
+        }
+        finally
+        {
+            if (run == queryRun) loading = false;
+        }
     }
 
-    // Tổng quan: điểm cao nhất = hạng 1 (SelectKth), số xuất sắc = CountInRange, đều O(log n).
-    private void RefreshStats()
+    // Tổng quan: điểm cao nhất = hạng 1 (SelectKth), số xuất sắc = CountInRange, đều O(log n);
+    // trung bình lấy từ tổng GPA cộng dồn trong StudentService, O(1).
+    private (double Highest, int Distinctions, double Average) ComputeStats()
     {
-        int n = Svc.Count;
-        highestGpa = n > 0 ? Svc.SelectKth(1).Gpa : 0;
-        distinctions = Svc.CountByGpa(DistinctionGpa, 4.0);
-        double sum = 0;
-        foreach (var s in Svc.ListAll("gpa")) sum += s.Gpa;
-        averageGpa = n > 0 ? sum / n : 0;
+        var svc = Svc;
+        double highest = 0;
+        try { if (svc.Count > 0) highest = svc.SelectKth(1).Gpa; }
+        catch (ArgumentException) { }   // vừa bị xóa hết giữa hai lệnh
+        return (highest, svc.CountByGpa(DistinctionGpa, 4.0), svc.AverageGpa);
     }
 
-    private void ChangeSort(string key)
+    private Task ChangeSort(string key)
     {
-        if (mode != Mode.All) return;
+        if (mode != Mode.All) return Task.CompletedTask;
         sortBy = key;
-        ShowAll();
+        return ShowAll();
     }
 
     private RenderFragment SortHeader(string text, string key) => __builder =>
@@ -445,10 +484,7 @@
         }
     };
 
-    private void OnEnter(KeyboardEventArgs e, Action find)
-    {
-        if (e.Key == "Enter") find();
-    }
+    private Task OnEnter(KeyboardEventArgs e, Func<Task> find) => e.Key == "Enter" ? find() : Task.CompletedTask;
 
     // Gợi ý tên khi gõ (Trie, tìm theo tiền tố có dấu hay không dấu)
     private void OnNameInput(ChangeEventArgs e)
@@ -457,12 +493,12 @@
         suggestions = nameQuery.Trim().Length == 0 ? [] : Svc.SuggestNames(nameQuery, 6);
     }
 
-    private void PickSuggestion(Student s)
+    private Task PickSuggestion(Student s)
     {
         nameQuery = s.HoTen;
         sidQuery = s.Sid;
         suggestions = [];
-        FindSid();
+        return FindSid();
     }
 
     private async Task HideSuggestionsSoon()
@@ -513,7 +549,7 @@
         csvParsed = null;
     }
 
-    private void SaveForm()
+    private async Task SaveForm()
     {
         // Kiểm tra ngay trên form để báo lỗi rõ ràng, trước khi gọi StudentService.
         string id = fSid.Trim(), name = fName.Trim();
@@ -543,14 +579,14 @@
                 Toast($"Successfully updated {s.HoTen}", true);
             }
             modal = Modal.None;
-            Rerun();
         }
-        catch (InvalidOperationException) { formError = null; Toast($"SID {id} already exists", false); }
-        catch (KeyNotFoundException) { modal = Modal.None; Toast($"SID {id} no longer exists", false); Rerun(); }
-        catch (ArgumentException e) { formError = e.Message; }
+        catch (InvalidOperationException) { formError = null; Toast($"SID {id} already exists", false); return; }
+        catch (KeyNotFoundException) { modal = Modal.None; Toast($"SID {id} no longer exists", false); }
+        catch (ArgumentException e) { formError = e.Message; return; }
+        await Rerun();
     }
 
-    private void ConfirmDelete()
+    private async Task ConfirmDelete()
     {
         var target = deleteTarget;
         modal = Modal.None;
@@ -562,7 +598,7 @@
             Toast($"Successfully deleted {s.HoTen}", true);
         }
         catch (KeyNotFoundException) { Toast($"SID {target.Sid} no longer exists", false); }
-        Rerun();
+        await Rerun();
     }
 
     // ================================================================ Nhập CSV
@@ -642,7 +678,7 @@
             string skipped = r.Skipped.Count > 0 ? $", {r.Skipped.Count} rows skipped" : "";
             CloseModal();
             Toast($"Imported {csvFileName}: {r.Added} added, {r.Updated} updated{removed}{skipped}", true);
-            ShowAll();
+            await ShowAll();
         }
         catch (ArgumentException e) { formError = e.Message; }
     }

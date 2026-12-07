@@ -12,7 +12,7 @@ namespace StudentIndex.Services;
 public static class JsonStorage
 {
     // Một dòng trong file JSON. Các trường cho phép null để dòng hỏng không làm sập cả file.
-    private record Row(string? Sid, string? HoTen, double Gpa)
+    internal record Row(string? Sid, string? HoTen, double Gpa)
     {
         /// <summary>Tên trường cũ của mã sinh viên — chỉ dùng khi đọc file cũ, không bao giờ ghi ra.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -28,12 +28,38 @@ public static class JsonStorage
     };
 
     /// <summary>Ghi toàn bộ sinh viên ra file (theo thứ tự MSSV).</summary>
-    public static void Save(StudentService service, string path)
+    public static void Save(StudentService service, string path) => Write(Snapshot(service), path);
+
+    /// <summary>
+    /// Bản chụp dữ liệu hiện tại (theo thứ tự MSSV), tách khỏi các đối tượng Student đang dùng.
+    /// Chụp nhanh (chỉ chép), còn phần ghi file chậm có thể chạy trên luồng khác bằng <see cref="Write"/>
+    /// mà không sợ dữ liệu bị sửa giữa chừng.
+    /// </summary>
+    public static SaveData Snapshot(StudentService service)
     {
         var all = service.ListAll();
         var rows = new Row[all.Count];
         for (int i = 0; i < all.Count; i++) rows[i] = new Row(all[i].Sid, all[i].HoTen, all[i].Gpa);
-        File.WriteAllText(path, JsonSerializer.Serialize(rows, Options));
+        return new SaveData(rows);
+    }
+
+    /// <summary>
+    /// Ghi bản chụp ra file. Ghi vào file tạm rồi mới thay file thật, nên nếu bị ngắt
+    /// giữa chừng thì file cũ vẫn còn nguyên.
+    /// </summary>
+    public static void Write(SaveData snapshot, string path)
+    {
+        string tmp = path + ".tmp";
+        using (var stream = File.Create(tmp)) JsonSerializer.Serialize(stream, snapshot.Rows, Options);
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    /// <summary>Dữ liệu đã chụp, chờ ghi ra file.</summary>
+    public sealed class SaveData
+    {
+        internal Row[] Rows { get; }
+        internal SaveData(Row[] rows) => Rows = rows;
+        public int Count => Rows.Length;
     }
 
     /// <summary>Nạp file, dựng lại 3 chỉ mục qua Insert. Dòng lỗi bị bỏ qua và báo trong Skipped.</summary>

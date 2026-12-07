@@ -14,6 +14,7 @@ CTDL / thuật toán hỗ trợ, cũng tự cài:
 |---|---|
 | `Core/DynamicArray.cs` | Mảng động (thay `List<T>`), Add O(1) khấu hao |
 | `Core/MergeSort.cs` | Merge sort ổn định O(n log n) (thay `OrderBy`/`ThenBy`) |
+| `Core/SortedArray.cs` | Mảng luôn giữ thứ tự: dựng một lần bằng merge sort, sau đó thêm / xóa bằng tìm nhị phân + dời chỗ |
 | `Core/VietnameseText.cs` | Chuẩn hóa NFC, bỏ dấu, so sánh theo bảng chữ cái tiếng Việt (a ă â b c d đ …), sắp theo tên rồi họ |
 
 UI chỉ gọi `Services/StudentService.cs`. Lưu/nạp JSON: `Services/JsonStorage.cs`. Nhập CSV: `Services/CsvImport.cs`.
@@ -35,6 +36,19 @@ Giao diện theo bản thiết kế PM.pdf (chữ Anton + Be Vietnam Pro, ảnh 
   - **Merge**: SID đã có thì cập nhật, SID mới thì thêm, sinh viên không có trong file giữ nguyên.
   - **Replace**: hiện trước số sinh viên thêm / đổi / bị xóa; file không có dòng hợp lệ nào thì từ chối.
   Dòng lỗi bị bỏ qua và liệt kê kèm số dòng. File lớn (tối đa 50 MB) hiện "Loading..." trong lúc đọc / nhập.
+- Dữ liệu lớn (đã thử 1 triệu sinh viên): mọi truy vấn chạy nền, trang hiện "Loading..." và vẫn bấm được; lưu file cũng chạy nền.
+
+### Tối ưu cho dữ liệu lớn
+
+Đo với 1.000.000 sinh viên:
+
+| Thao tác | Trước | Sau | Cách làm |
+|---|---|---|---|
+| Show all theo tên | 61 s | 0,03 s | Khóa tên tính sẵn trên mỗi `Student` (một chuỗi, so `CompareOrdinal`) + `SortedArray` giữ sẵn thứ tự, dựng nền lúc khởi động |
+| Show all theo SID | 1,4 s | 0,02 s | `SortedArray` giữ sẵn thứ tự |
+| Tìm GPA 0 – 4 | 39 s | 0,34 s | Khoảng rộng: sắp đếm (counting sort) ổn định theo 401 mức GPA trên danh sách đã theo tên, O(n) |
+| GPA trung bình | 0,3 s mỗi lần | O(1) | Tổng GPA (đơn vị 0,01, số nguyên) cộng dồn khi thêm / sửa / xóa |
+| Lưu sau thêm / sửa / xóa | 4,2 s (đứng trang) | chạy nền | Gộp nhiều lần lưu liên tiếp, ghi file tạm rồi thay file thật |
 
 ## Chạy
 
@@ -49,11 +63,11 @@ n = số sinh viên, k = số kết quả, L = độ dài tên, W = số từ tr
 
 | Thao tác | Độ phức tạp |
 |---|---|
-| Insert / Delete / Update | O(log n + W · L · σ) trung bình |
+| Insert / Delete / Update | O(log n + W · L · σ) trung bình, cộng O(n) dời chỗ trong `SortedArray` (chép bộ nhớ liên tiếp, ~1 ms / triệu) |
 | FindById | O(1) trung bình |
-| FindByGpa (đúng / khoảng) | O(log n + k log k) (lấy từ cây + sắp lại theo tên) |
+| FindByGpa (đúng / khoảng) | O(log n + k log k) (lấy từ cây + sắp lại theo tên); k ≥ n/8: O(n) sắp đếm theo GPA |
 | CountByGpa (CountInRange) / GetRank / SelectKth | O(log n) |
 | TopK | O(log n + k) (duyệt ngược cây, dừng sớm) |
 | ListAll theo GPA | O(n) (duyệt ngược cây, không cần sắp) |
-| ListAll theo MSSV / tên | O(n log n) (merge sort) |
+| ListAll theo MSSV / tên | O(n log n) lần đầu (merge sort), sau đó O(n) chép ra |
 | SuggestNames | O(P · σ + V), V = số nút Trie được DFS ghé thăm trước khi đủ `limit` kết quả |

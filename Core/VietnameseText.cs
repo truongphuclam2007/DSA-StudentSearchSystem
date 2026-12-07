@@ -99,14 +99,54 @@ public static class VietnameseText
     /// So sánh họ tên kiểu Việt Nam: TÊN (từ cuối) trước, rồi tới họ + tên đệm.
     /// "Vũ An" &lt; "Đỗ Bình";  "Lê Anh" &lt; "Nguyễn Anh".
     /// </summary>
-    public static int CompareNames(string? a, string? b)
+    public static int CompareNames(string? a, string? b) => string.CompareOrdinal(MakeNameKey(a), MakeNameKey(b));
+
+    private const char EndOfPart = (char)1;
+
+    /// <summary>
+    /// Khóa so sánh họ tên, tính O(L) một lần: so <c>string.CompareOrdinal</c> hai khóa cho
+    /// cùng kết quả (cùng dấu) với <see cref="CompareNames"/> trên hai tên gốc. Khi sắp n người,
+    /// mỗi phép so sánh chỉ còn là MỘT lần so hai chuỗi thay vì chuẩn hóa lại hai tên.
+    /// </summary>
+    /// <remarks>
+    /// Các dãy cần so lần lượt (chữ cái, thanh, chuỗi của TÊN; rồi của họ + đệm; cuối cùng
+    /// chuỗi gốc) được nối thành một chuỗi:
+    ///   - mỗi số được mã hóa thành ký tự sao cho số nhỏ hơn => ký tự nhỏ hơn;
+    ///   - sau mỗi dãy là ký tự kết thúc (char)1, nhỏ hơn mọi mã, nên dãy ngắn là tiền tố
+    ///     của dãy dài vẫn đứng trước — đúng như so sánh từng dãy riêng.
+    /// </remarks>
+    public static string MakeNameKey(string? name)
     {
-        var (restA, givenA) = SplitGivenName(Clean(a));
-        var (restB, givenB) = SplitGivenName(Clean(b));
-        int c = Compare(givenA, givenB);
-        if (c != 0) return c;
-        c = Compare(restA, restB);
-        return c != 0 ? c : string.CompareOrdinal(a, b);
+        var (rest, given) = SplitGivenName(Clean(name));
+        var (givenLetters, givenTones) = SortKey(given);
+        var (restLetters, restTones) = SortKey(rest);
+        var sb = new StringBuilder(2 * (given.Length + rest.Length) + (name?.Length ?? 0) + 6);
+        // Đúng thứ tự phân xử của CompareKeys(tên) rồi CompareKeys(họ + đệm): chữ cái, thanh, chuỗi.
+        AppendPart(sb, givenLetters);
+        AppendPart(sb, givenTones);
+        sb.Append(given).Append(EndOfPart);   // họ tên đã qua Clean/Validate: không có ký tự điều khiển
+        AppendPart(sb, restLetters);
+        AppendPart(sb, restTones);
+        sb.Append(rest).Append(EndOfPart);
+        // Phân xử cuối bằng chuỗi gốc (như CompareOrdinal(a, b)); null đứng trước mọi chuỗi.
+        if (name != null) sb.Append(EndOfPart).Append(name);
+        return sb.ToString();
+    }
+
+    // Mã hóa giữ thứ tự: hạng < 1000 -> 1 ký tự (2..1001); ký tự lạ (hạng 1000 + c) -> 2 ký tự
+    // bắt đầu bằng 0x80xx, lớn hơn mọi mã 1 ký tự. Không mã nào là tiền tố của mã khác.
+    private static void AppendPart(StringBuilder sb, int[] values)
+    {
+        foreach (int v in values)
+        {
+            if (v < 1000) sb.Append((char)(v + 2));
+            else
+            {
+                int c = v - 1000;
+                sb.Append((char)(0x8000 + (c >> 8))).Append((char)(2 + (c & 0xFF)));
+            }
+        }
+        sb.Append(EndOfPart);
     }
 
     // "nguyễn văn an" -> ("nguyễn văn", "an")
