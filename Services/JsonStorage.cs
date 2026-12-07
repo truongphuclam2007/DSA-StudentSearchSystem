@@ -1,8 +1,10 @@
 // Services/JsonStorage.cs
-// Lưu/nạp dữ liệu dạng JSON: [{"mssv": ..., "hoTen": ..., "gpa": ..., "major": ...}] (major không bắt buộc).
+// Lưu/nạp dữ liệu dạng JSON: [{"sid": ..., "hoTen": ..., "gpa": ..., "major": ...}] (major không bắt buộc).
+// File cũ ghi mã sinh viên dưới tên "mssv" vẫn nạp được; lần lưu sau sẽ ghi thành "sid".
 // Khi nạp KHÔNG ghi thẳng vào các chỉ mục mà gọi StudentService.Insert cho từng
 // dòng, để dữ liệu được kiểm tra và ba chỉ mục được dựng lại đồng bộ.
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using StudentIndex.Core;
 namespace StudentIndex.Services;
 
@@ -10,7 +12,12 @@ namespace StudentIndex.Services;
 public static class JsonStorage
 {
     // Một dòng trong file JSON. Các trường cho phép null để dòng hỏng không làm sập cả file.
-    private record Row(string? Mssv, string? HoTen, double Gpa, string? Major = null);
+    private record Row(string? Sid, string? HoTen, double Gpa, string? Major = null)
+    {
+        /// <summary>Tên trường cũ của mã sinh viên — chỉ dùng khi đọc file cũ, không bao giờ ghi ra.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Mssv { get; init; }
+    }
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -25,7 +32,7 @@ public static class JsonStorage
     {
         var all = service.ListAll();
         var rows = new Row[all.Count];
-        for (int i = 0; i < all.Count; i++) rows[i] = new Row(all[i].Mssv, all[i].HoTen, all[i].Gpa, all[i].Major);
+        for (int i = 0; i < all.Count; i++) rows[i] = new Row(all[i].Sid, all[i].HoTen, all[i].Gpa, all[i].Major);
         File.WriteAllText(path, JsonSerializer.Serialize(rows, Options));
     }
 
@@ -37,7 +44,7 @@ public static class JsonStorage
         var rows = JsonSerializer.Deserialize<Row[]>(File.ReadAllText(path), Options) ?? [];
         for (int i = 0; i < rows.Length; i++)
         {
-            try { service.Insert(rows[i].Mssv ?? "", rows[i].HoTen ?? "", rows[i].Gpa, rows[i].Major); }
+            try { service.Insert(rows[i].Sid ?? rows[i].Mssv ?? "", rows[i].HoTen ?? "", rows[i].Gpa, rows[i].Major); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {
                 skipped.Add($"Dòng {i + 1}: {e.Message}");

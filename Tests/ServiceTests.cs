@@ -30,7 +30,7 @@ public class ServiceTests
     public void InsertNormalizes(string id, string name, double gpa, string expId, string expName, double expGpa)
     {
         var st = new StudentService().Insert(id, name, gpa);
-        Assert.Equal(expId, st.Mssv);
+        Assert.Equal(expId, st.Sid);
         Assert.Equal(expName, st.HoTen);
         Assert.Equal(expGpa, st.Gpa);
     }
@@ -74,7 +74,7 @@ public class ServiceTests
     {
         var s = Seed.Service();
         var st = s.Delete(id);
-        Assert.Equal(id, st.Mssv);
+        Assert.Equal(id, st.Sid);
         Assert.Equal(19, s.Count);
         Assert.Null(s.FindById(id));
         Assert.DoesNotContain(st, s.FindByGpa());
@@ -108,7 +108,7 @@ public class ServiceTests
         if (old != st.Gpa) Assert.DoesNotContain(st, s.FindByGpa(gpa: old));
         Assert.Equal(20, s.GpaIndex.Count);
         Assert.True(s.GpaIndex.IsBalanced());
-        int expectedRank = s.ListAll().Count(x => x.Gpa > st.Gpa || (x.Gpa == st.Gpa && string.CompareOrdinal(x.Mssv, id) > 0)) + 1;
+        int expectedRank = s.ListAll().Count(x => x.Gpa > st.Gpa || (x.Gpa == st.Gpa && string.CompareOrdinal(x.Sid, id) > 0)) + 1;
         Assert.Equal(expectedRank, s.GetRank(id));
     }
 
@@ -216,10 +216,10 @@ public class ServiceTests
         Assert.Equal(20, r.Count);
         var expected = sortBy switch
         {
-            "id" => r.OrderBy(s => s.Mssv, StringComparer.Ordinal),
+            "id" => r.OrderBy(s => s.Sid, StringComparer.Ordinal),
             "name" => r.OrderBy(s => s, Comparer<Student>.Create(StudentService.CompareByName)),
             // GPA giảm dần; cùng GPA thì MSSV lớn hơn đứng trước — đúng thứ tự hạng của cây (GPA, MSSV)
-            _ => r.OrderByDescending(s => s.Gpa).ThenByDescending(s => s.Mssv, StringComparer.Ordinal),
+            _ => r.OrderByDescending(s => s.Gpa).ThenByDescending(s => s.Sid, StringComparer.Ordinal),
         };
         Assert.Equal(expected, r);
     }
@@ -274,10 +274,10 @@ public class ServiceTests
             }
             catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException) { }
         }
-        var ids = s.ListAll().Select(x => x.Mssv).ToHashSet();
-        Assert.True(ids.SetEquals(s.GpaIndex.InOrder().Select(x => x.Mssv)));
+        var ids = s.ListAll().Select(x => x.Sid).ToHashSet();
+        Assert.True(ids.SetEquals(s.GpaIndex.InOrder().Select(x => x.Sid)));
         Assert.Equal(ids.Count, s.GpaIndex.Count);
-        Assert.True(ids.SetEquals(s.NameIndex.SearchByPrefix("", int.MaxValue).Select(x => x.Mssv)));
+        Assert.True(ids.SetEquals(s.NameIndex.SearchByPrefix("", int.MaxValue).Select(x => x.Sid)));
         Assert.True(s.GpaIndex.IsBalanced());
     }
 }

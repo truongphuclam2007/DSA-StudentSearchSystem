@@ -38,11 +38,11 @@ public class StudentService
     /// Thêm sinh viên. ArgumentException nếu dữ liệu sai, InvalidOperationException nếu trùng MSSV.
     /// O(log n + L).
     /// </summary>
-    public Student Insert(string mssv, string hoTen, double gpa, string? major = null)
+    public Student Insert(string sid, string hoTen, double gpa, string? major = null)
     {
-        var s = new Student(mssv, hoTen, gpa, major);  // constructor tự gọi Validate -> ném lỗi trước khi chạm chỉ mục
+        var s = new Student(sid, hoTen, gpa, major);  // constructor tự gọi Validate -> ném lỗi trước khi chạm chỉ mục
         // Thêm vào bảng băm TRƯỚC: nếu trùng MSSV thì dừng ngay, AVL/Trie chưa bị đụng tới.
-        if (!_byId.Add(s)) throw new InvalidOperationException($"MSSV {s.Mssv} đã tồn tại.");
+        if (!_byId.Add(s)) throw new InvalidOperationException($"MSSV {s.Sid} đã tồn tại.");
         _byGpa.Insert(s);   // O(log n)
         _byName.Insert(s);  // O(L)
         return s;
@@ -53,14 +53,14 @@ public class StudentService
     /// Nếu truyền <paramref name="expectedName"/> (không rỗng) mà khác tên thật của MSSV đó
     /// thì ném ArgumentException và KHÔNG xóa — tránh xóa nhầm người. O(log n + L).
     /// </summary>
-    public Student Delete(string mssv, string? expectedName = null)
+    public Student Delete(string sid, string? expectedName = null)
     {
-        var s = Require(mssv);
+        var s = Require(sid);
         if (!string.IsNullOrWhiteSpace(expectedName) && !NameMatches(s, expectedName))
             throw new ArgumentException(
-                $"MSSV {s.Mssv} là của \"{s.HoTen}\", không khớp với tên đã nhập \"{expectedName.Trim()}\". Không xóa.");
+                $"MSSV {s.Sid} là của \"{s.HoTen}\", không khớp với tên đã nhập \"{expectedName.Trim()}\". Không xóa.");
 
-        _byId.Remove(s.Mssv);
+        _byId.Remove(s.Sid);
         _byGpa.Remove(GpaKey.From(s));  // GPA hiện tại chính là khóa đang nằm trong cây
         _byName.Remove(s);
         return s;
@@ -76,11 +76,11 @@ public class StudentService
     /// Sửa tên và/hoặc GPA (MSSV không đổi). Kiểm tra hợp lệ trước khi chạm chỉ mục.
     /// Truyền null cho trường không muốn đổi. Lớp/ngành không thuộc chỉ mục nào nên sửa tại chỗ.
     /// </summary>
-    public Student Update(string mssv, string? hoTen = null, double? gpa = null, string? major = null)
+    public Student Update(string sid, string? hoTen = null, double? gpa = null, string? major = null)
     {
-        var s = Require(mssv);
+        var s = Require(sid);
         // Kiểm tra + chuẩn hóa giá trị MỚI trước. Sai thì ném lỗi, chưa có gì bị sửa.
-        var (_, newName, newGpa) = Student.Validate(s.Mssv, hoTen ?? s.HoTen, gpa ?? s.Gpa);
+        var (_, newName, newGpa) = Student.Validate(s.Sid, hoTen ?? s.HoTen, gpa ?? s.Gpa);
 
         if (newGpa != s.Gpa)
         {
@@ -103,7 +103,7 @@ public class StudentService
     }
 
     /// <summary>Tìm theo MSSV, O(1) trung bình — chỉ dùng bảng băm.</summary>
-    public Student? FindById(string mssv) => _byId.Find(mssv.Trim());
+    public Student? FindById(string sid) => _byId.Find(sid.Trim());
 
     /// <summary>
     /// Truyền gpa để tìm đúng, hoặc low/high cho khoảng (thiếu cận = 0.0 / 4.0).
@@ -148,7 +148,7 @@ public class StudentService
     public Student[] SuggestNames(string prefix, int limit = 10) => _byName.SearchByPrefix(prefix, limit);
 
     /// <summary>Hạng theo GPA (1 = cao nhất), -1 nếu không có. O(log n).</summary>
-    public int GetRank(string mssv) => FindById(mssv) is { } s ? _byGpa.GetRank(GpaKey.From(s)) : -1;
+    public int GetRank(string sid) => FindById(sid) is { } s ? _byGpa.GetRank(GpaKey.From(s)) : -1;
 
     /// <summary>
     /// Danh sách tất cả, sortBy = "id" | "name" | "gpa".
@@ -158,7 +158,7 @@ public class StudentService
     /// </summary>
     public DynamicArray<Student> ListAll(string sortBy = "id") => sortBy switch
     {
-        "id" => Sorted(_byId.ToArray(), (a, b) => string.CompareOrdinal(a.Mssv, b.Mssv)),
+        "id" => Sorted(_byId.ToArray(), (a, b) => string.CompareOrdinal(a.Sid, b.Sid)),
         "name" => Sorted(_byId.ToArray(), CompareByName),
         "gpa" => _byGpa.InOrderDescending(), // duyệt ngược cây AVL, không cần sắp
         _ => throw new ArgumentException($"sortBy không hợp lệ: {sortBy}"),
@@ -168,7 +168,7 @@ public class StudentService
     public static int CompareByName(Student a, Student b)
     {
         int c = VietnameseText.CompareNames(a.HoTen, b.HoTen);
-        return c != 0 ? c : string.CompareOrdinal(a.Mssv, b.Mssv);
+        return c != 0 ? c : string.CompareOrdinal(a.Sid, b.Sid);
     }
 
     private static int CompareByGpaDescThenName(Student a, Student b)
@@ -188,6 +188,6 @@ public class StudentService
     internal NameTrie NameIndex => _byName;
 
     // Lấy sinh viên hoặc ném KeyNotFoundException.
-    private Student Require(string mssv) =>
-        FindById(mssv) ?? throw new KeyNotFoundException($"Không tìm thấy MSSV {mssv}.");
+    private Student Require(string sid) =>
+        FindById(sid) ?? throw new KeyNotFoundException($"Không tìm thấy MSSV {sid}.");
 }

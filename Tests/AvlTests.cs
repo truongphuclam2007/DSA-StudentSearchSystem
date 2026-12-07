@@ -157,7 +157,7 @@ public class AvlTests
     {
         var t = Seed.Avl();
         Assert.Equal(rank, t.GetRank(new GpaKey(gpa, id)));
-        Assert.Equal(id, t.SelectKth(rank).Mssv);
+        Assert.Equal(id, t.SelectKth(rank).Sid);
     }
 
     [Theory]

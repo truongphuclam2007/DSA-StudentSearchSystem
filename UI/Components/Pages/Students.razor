@@ -81,7 +81,7 @@
                     <ul class="suggest" role="listbox" aria-label="Name suggestions">
                         @foreach (var s in suggestions)
                         {
-                            <li><button @onmousedown="() => PickSuggestion(s)" @onmousedown:preventDefault><b>@s.HoTen</b><span>@s.Mssv</span></button></li>
+                            <li><button @onmousedown="() => PickSuggestion(s)" @onmousedown:preventDefault><b>@s.HoTen</b><span>@s.Sid</span></button></li>
                         }
                     </ul>
                 }
@@ -145,7 +145,7 @@
                         var s = rows[i];
                         int n = i + 1;
                         var grade = Grade(s.Gpa);
-                        <tr @key="s.Mssv">
+                        <tr @key="s.Sid">
                             <td class="c-no">
                                 @if (mode == Mode.TopK && n <= 3)
                                 {
@@ -160,7 +160,7 @@
                                     @n
                                 }
                             </td>
-                            <td class="c-sid">@s.Mssv</td>
+                            <td class="c-sid">@s.Sid</td>
                             <td class="c-name">@s.HoTen</td>
                             <td class="c-major">@if (s.Major.Length > 0) { <span class="pill-major">@s.Major</span> } else { <span class="muted">–</span> }</td>
                             <td class="c-gpa"><span class="gpa">@Fmt(s.Gpa)</span><span class="grade grade-@grade.Css">@grade.Label</span></td>
@@ -208,7 +208,7 @@
                 <div class="confirm-icon"><Icon Name="trash" /></div>
                 <h2 id="dialog-title">Confirm deletion?</h2>
                 <p class="confirm-text">Are you sure you want to delete this student?</p>
-                <p class="confirm-who">@deleteTarget.Mssv @deleteTarget.HoTen</p>
+                <p class="confirm-who">@deleteTarget.Sid @deleteTarget.HoTen</p>
                 <div class="dialog-actions wide">
                     <button class="btn-solid red" @onclick="ConfirmDelete">Delete</button>
                     <button class="btn-solid gray" @onclick="CloseModal">Cancel</button>
@@ -470,7 +470,7 @@
     private void PickSuggestion(Student s)
     {
         nameQuery = s.HoTen;
-        sidQuery = s.Mssv;
+        sidQuery = s.Sid;
         suggestions = [];
         FindSid();
     }
@@ -504,7 +504,7 @@
 
     private void OpenEdit(Student s)
     {
-        (fSid, fName, fMajor, fGpa, formError) = (s.Mssv, s.HoTen, s.Major, Fmt(s.Gpa), null);
+        (fSid, fName, fMajor, fGpa, formError) = (s.Sid, s.HoTen, s.Major, Fmt(s.Gpa), null);
         modal = Modal.Edit;
     }
 
@@ -568,11 +568,11 @@
         if (target == null) return;
         try
         {
-            var s = Svc.Delete(target.Mssv);
+            var s = Svc.Delete(target.Sid);
             State.Save();
             Toast($"Successfully deleted {s.HoTen}", true);
         }
-        catch (KeyNotFoundException) { Toast($"SID {target.Mssv} no longer exists", false); }
+        catch (KeyNotFoundException) { Toast($"SID {target.Sid} no longer exists", false); }
         Rerun();
     }
 

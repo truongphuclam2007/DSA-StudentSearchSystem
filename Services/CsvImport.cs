@@ -144,9 +144,9 @@ public static class CsvImport
                 throw new ArgumentException("File không có dòng hợp lệ nào — không thay thế để tránh xóa hết danh sách.");
             foreach (var s in incoming.ListAll())
             {
-                var old = current.FindById(s.Mssv);
+                var old = current.FindById(s.Sid);
                 if (old == null) { added++; continue; }
-                if (!parsed.HasMajor) incoming.Update(s.Mssv, major: old.Major); // file không có cột lớp/ngành: giữ lớp cũ
+                if (!parsed.HasMajor) incoming.Update(s.Sid, major: old.Major); // file không có cột lớp/ngành: giữ lớp cũ
                 if (SameData(old, s, parsed.HasMajor)) unchanged++;
                 else updated++;
             }
@@ -157,11 +157,11 @@ public static class CsvImport
         // Merge: mọi dòng ở đây đã hợp lệ và không trùng nhau => Insert/Update không thể ném lỗi.
         foreach (var s in incoming.ListAll())
         {
-            var old = current.FindById(s.Mssv);
+            var old = current.FindById(s.Sid);
             string? major = parsed.HasMajor ? s.Major : null; // null = giữ lớp/ngành đang có
-            if (old == null) { current.Insert(s.Mssv, s.HoTen, s.Gpa, major); added++; }
+            if (old == null) { current.Insert(s.Sid, s.HoTen, s.Gpa, major); added++; }
             else if (SameData(old, s, parsed.HasMajor)) unchanged++;
-            else { current.Update(s.Mssv, s.HoTen, s.Gpa, major); updated++; }
+            else { current.Update(s.Sid, s.HoTen, s.Gpa, major); updated++; }
         }
         return new CsvImportResult(current, mode, added, updated, unchanged, removed, parsed.Skipped);
     }
@@ -293,7 +293,7 @@ public static class CsvImport
             if (char.IsLetterOrDigit(c)) sb.Append(c);
         return sb.ToString() switch
         {
-            "mssv" or "masv" or "masosinhvien" or "maso" or "id" or "studentid" => "id",
+            "sid" or "mssv" or "masv" or "masosinhvien" or "maso" or "id" or "studentid" => "id",
             "hoten" or "hovaten" or "ten" or "name" or "fullname" or "tensinhvien" => "name",
             "gpa" or "diem" or "diemtb" or "diemtrungbinh" => "gpa",
             "major" or "class" or "classmajor" or "lop" or "nganh" or "lopnganh" or "malop" or "khoa" => "major",

@@ -44,7 +44,7 @@ public class NameTrie
     private static int CompareEntries(Entry a, Entry b)
     {
         int c = VietnameseText.CompareKeys(a.NameKey, b.NameKey);
-        return c != 0 ? c : string.CompareOrdinal(a.Student.Mssv, b.Student.Mssv);
+        return c != 0 ? c : string.CompareOrdinal(a.Student.Sid, b.Student.Sid);
     }
 
     /// <summary>

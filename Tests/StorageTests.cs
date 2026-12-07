@@ -9,7 +9,7 @@ public class StorageTests
     public void SaveLoadRoundTrip(int seed)
     {
         var src = new StudentService();
-        foreach (var st in Seed.Random(seed, seed * 20)) src.Insert(st.Mssv, st.HoTen, st.Gpa);
+        foreach (var st in Seed.Random(seed, seed * 20)) src.Insert(st.Sid, st.HoTen, st.Gpa);
         if (seed == 0) foreach (var r in Seed.Rows) src.Insert(r.Id, r.Name, r.Gpa); // có dấu tiếng Việt
 
         var path = Path.GetTempFileName();
@@ -18,7 +18,7 @@ public class StorageTests
             JsonStorage.Save(src, path);
             var (loaded, skipped) = JsonStorage.Load(path);
             Assert.Empty(skipped);
-            Assert.Equal(src.ListAll().Select(s => (s.Mssv, s.HoTen, s.Gpa)), loaded.ListAll().Select(s => (s.Mssv, s.HoTen, s.Gpa)));
+            Assert.Equal(src.ListAll().Select(s => (s.Sid, s.HoTen, s.Gpa)), loaded.ListAll().Select(s => (s.Sid, s.HoTen, s.Gpa)));
         }
         finally { File.Delete(path); }
     }
@@ -37,8 +37,13 @@ public class StorageTests
             Assert.Equal("CS0002", loaded.FindById("A")!.Major);
             Assert.Equal("", loaded.FindById("B")!.Major);
 
-            File.WriteAllText(path, """[{"mssv":"C","hoTen":"Chi","gpa":1}]"""); // file cũ, chưa có major
-            Assert.Equal("", JsonStorage.Load(path).Service.FindById("C")!.Major);
+            Assert.Contains("\"sid\"", File.ReadAllText(path));      // ghi theo tên trường mới
+            Assert.DoesNotContain("mssv", File.ReadAllText(path));
+
+            File.WriteAllText(path, """[{"mssv":"C","hoTen":"Chi","gpa":1}]"""); // file cũ: "mssv", chưa có major
+            var old = JsonStorage.Load(path).Service.FindById("C");
+            Assert.NotNull(old);
+            Assert.Equal("", old.Major);
         }
         finally { File.Delete(path); }
     }
@@ -46,15 +51,15 @@ public class StorageTests
     // ---- Dòng lỗi bị bỏ qua và báo lại ----
     [Theory]
     [InlineData("""[]""", 0, 0)]
-    [InlineData("""[{"mssv":"A","hoTen":"An","gpa":3}]""", 1, 0)]
-    [InlineData("""[{"mssv":"","hoTen":"An","gpa":3}]""", 0, 1)]
-    [InlineData("""[{"mssv":"A","hoTen":"An","gpa":5}]""", 0, 1)]
-    [InlineData("""[{"mssv":"A","hoTen":"An","gpa":-1}]""", 0, 1)]
-    [InlineData("""[{"mssv":"A","hoTen":"","gpa":3}]""", 0, 1)]
-    [InlineData("""[{"mssv":"A","gpa":3}]""", 0, 1)]
-    [InlineData("""[{"mssv":"A","hoTen":"An","gpa":3},{"mssv":"A","hoTen":"Dup","gpa":2}]""", 1, 1)]
-    [InlineData("""[{"mssv":"A","hoTen":"An","gpa":3},{"mssv":"B","hoTen":"Bình","gpa":2}]""", 2, 0)]
-    [InlineData("""[{"MSSV":"A","HoTen":"An","Gpa":3},{"mssv":"B","hoTen":"   ","gpa":2}]""", 1, 1)]
+    [InlineData("""[{"sid":"A","hoTen":"An","gpa":3}]""", 1, 0)]
+    [InlineData("""[{"sid":"","hoTen":"An","gpa":3}]""", 0, 1)]
+    [InlineData("""[{"sid":"A","hoTen":"An","gpa":5}]""", 0, 1)]
+    [InlineData("""[{"sid":"A","hoTen":"An","gpa":-1}]""", 0, 1)]
+    [InlineData("""[{"sid":"A","hoTen":"","gpa":3}]""", 0, 1)]
+    [InlineData("""[{"sid":"A","gpa":3}]""", 0, 1)]
+    [InlineData("""[{"sid":"A","hoTen":"An","gpa":3},{"sid":"A","hoTen":"Dup","gpa":2}]""", 1, 1)]
+    [InlineData("""[{"sid":"A","hoTen":"An","gpa":3},{"sid":"B","hoTen":"Bình","gpa":2}]""", 2, 0)]
+    [InlineData("""[{"MSSV":"A","HoTen":"An","Gpa":3},{"sid":"B","hoTen":"   ","gpa":2}]""", 1, 1)]
     public void LoadSkipsBadRows(string json, int loaded, int skipped)
     {
         var path = Path.GetTempFileName();

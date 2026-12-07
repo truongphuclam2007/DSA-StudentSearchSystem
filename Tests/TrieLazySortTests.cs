@@ -13,7 +13,7 @@ public class TrieLazySortTests
     private static int Expected(Student a, Student b)
     {
         int c = VietnameseText.Compare(a.HoTen, b.HoTen);
-        return c != 0 ? c : string.CompareOrdinal(a.Mssv, b.Mssv);
+        return c != 0 ? c : string.CompareOrdinal(a.Sid, b.Sid);
     }
 
     [Theory]
@@ -43,7 +43,7 @@ public class TrieLazySortTests
             {
                 var expected = live.ToArray();
                 Array.Sort(expected, Expected);
-                Assert.Equal(expected.Select(x => x.Mssv), trie.SearchByPrefix("van", int.MaxValue).Select(x => x.Mssv));
+                Assert.Equal(expected.Select(x => x.Sid), trie.SearchByPrefix("van", int.MaxValue).Select(x => x.Sid));
             }
         }
         Assert.Equal(live.Count, trie.Count);

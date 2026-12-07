@@ -51,9 +51,9 @@ public class StudentHashTable
     {
         ArgumentNullException.ThrowIfNull(s);
 
-        int idx = Hash(s.Mssv, Capacity);
+        int idx = Hash(s.Sid, Capacity);
         for (Node? cur = _buckets[idx]; cur != null; cur = cur.Next)
-            if (cur.Value.Mssv == s.Mssv) return false;
+            if (cur.Value.Sid == s.Sid) return false;
 
         if (_buckets[idx] != null) CollisionCount++;
         _buckets[idx] = new Node(s, _buckets[idx]);   // chèn đầu danh sách: O(1)
@@ -64,27 +64,27 @@ public class StudentHashTable
     }
 
     /// <summary>Tìm sinh viên theo MSSV, trung bình O(1).</summary>
-    public Student? Find(string mssv)
+    public Student? Find(string sid)
     {
-        if (mssv == null) return null;
-        int idx = Hash(mssv, Capacity);
+        if (sid == null) return null;
+        int idx = Hash(sid, Capacity);
         for (Node? cur = _buckets[idx]; cur != null; cur = cur.Next)
-            if (cur.Value.Mssv == mssv) return cur.Value;
+            if (cur.Value.Sid == sid) return cur.Value;
         return null;
     }
 
-    public bool Contains(string mssv) => Find(mssv) != null;
+    public bool Contains(string sid) => Find(sid) != null;
 
     /// <summary>Xóa sinh viên theo MSSV. Trả về false nếu không tồn tại.</summary>
-    public bool Remove(string mssv)
+    public bool Remove(string sid)
     {
-        if (mssv == null) return false;
-        int idx = Hash(mssv, Capacity);
+        if (sid == null) return false;
+        int idx = Hash(sid, Capacity);
 
         Node? prev = null;
         for (Node? cur = _buckets[idx]; cur != null; prev = cur, cur = cur.Next)
         {
-            if (cur.Value.Mssv != mssv) continue;
+            if (cur.Value.Sid != sid) continue;
 
             if (prev == null) _buckets[idx] = cur.Next;
             else prev.Next = cur.Next;
@@ -104,7 +104,7 @@ public class StudentHashTable
             while (cur != null)
             {
                 Node? next = cur.Next;
-                int idx = Hash(cur.Value.Mssv, newCapacity);
+                int idx = Hash(cur.Value.Sid, newCapacity);
                 cur.Next = newBuckets[idx];
                 newBuckets[idx] = cur;
                 cur = next;

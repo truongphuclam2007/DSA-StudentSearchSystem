@@ -20,7 +20,7 @@ public class TrieTests
     {
         var t = Seed.Trie(out _);
         var expected = expectedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(expected.Order(), t.SearchByPrefix(prefix, 100).Select(s => s.Mssv).Order());
+        Assert.Equal(expected.Order(), t.SearchByPrefix(prefix, 100).Select(s => s.Sid).Order());
     }
 
     // ---- Không phân biệt hoa thường, bỏ khoảng trắng đầu/cuối ----
@@ -29,7 +29,7 @@ public class TrieTests
     [InlineData("NGUY")] [InlineData("Ng")] [InlineData("nG")] [InlineData("NGUYỄN ")] [InlineData("  nguy")]
     public void CaseInsensitive(string prefix)
     {
-        var ids = Seed.Trie(out _).SearchByPrefix(prefix, 100).Select(s => s.Mssv).ToHashSet();
+        var ids = Seed.Trie(out _).SearchByPrefix(prefix, 100).Select(s => s.Sid).ToHashSet();
         Assert.Contains("DH250001", ids);
         Assert.Contains("DH250013", ids);
     }

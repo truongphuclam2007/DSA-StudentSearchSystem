@@ -4,7 +4,7 @@ using StudentIndex.Services;
 public class CsvImportTests
 {
     private static (string, string, double)[] Data(StudentService s) =>
-        s.ListAll().Select(x => (x.Mssv, x.HoTen, x.Gpa)).ToArray();
+        s.ListAll().Select(x => (x.Sid, x.HoTen, x.Gpa)).ToArray();
 
     // Ba chỉ mục phải khớp nhau sau khi nhập: mọi sinh viên tìm được qua MSSV, GPA và tên.
     private static void AssertIndexesInSync(StudentService s)
@@ -15,7 +15,7 @@ public class CsvImportTests
         for (int i = 0; i < all.Count; i++)
         {
             var st = all[i];
-            Assert.Same(st, s.FindById(st.Mssv));
+            Assert.Same(st, s.FindById(st.Sid));
             Assert.Same(st, s.SelectKth(i + 1));
             Assert.Contains(st, s.FindByGpa(gpa: st.Gpa));
             Assert.Contains(st, s.SuggestNames(st.HoTen, int.MaxValue));
@@ -24,7 +24,7 @@ public class CsvImportTests
 
     // ---- Đọc CSV: các định dạng thường gặp ----
     [Theory]
-    [InlineData("mssv,hoTen,gpa\nA,An,3.5\nB,Bình,2")]                         // có tiêu đề, dấu phẩy
+    [InlineData("sid,hoTen,gpa\nA,An,3.5\nB,Bình,2")]                         // có tiêu đề, dấu phẩy
     [InlineData("A,An,3.5\nB,Bình,2\n")]                                       // không tiêu đề, xuống dòng cuối
     [InlineData("A,An,3.5\r\nB,Bình,2\r\n\r\n")]                               // CRLF + dòng trống
     [InlineData("MSSV;Họ và tên;GPA\nA;An;3,5\nB;Bình;2")]                     // Excel tiếng Việt: ; và 3,5
@@ -54,7 +54,7 @@ public class CsvImportTests
     public void BadRowsAreSkippedWithLineNumbers()
     {
         var csv = string.Join("\n",
-            "mssv,hoTen,gpa", // dòng 1
+            "sid,hoTen,gpa", // dòng 1
             "A,An,3",         // 2 ok
             ",Không mã,3",    // 3 MSSV rỗng
             "C,,3",           // 4 tên rỗng
@@ -67,24 +67,24 @@ public class CsvImportTests
             "H,\"Hà\nNội\",1",// 11-12 ô nhiều dòng: ok
             "I,Ích,-1");      // 13 GPA < 0
         var (incoming, skipped) = CsvImport.Parse(csv);
-        Assert.Equal(["A", "H"], incoming.ListAll().Select(s => s.Mssv));
+        Assert.Equal(["A", "H"], incoming.ListAll().Select(s => s.Sid));
         Assert.Equal(["3", "4", "5", "6", "7", "8", "10", "13"],
             skipped.Select(m => m.Split(':')[0].Replace("Dòng ", "")));
         Assert.DoesNotContain(skipped, m => m.Contains("(Parameter"));
     }
 
     [Theory]
-    [InlineData("mssv,gpa\nA,3")]
+    [InlineData("sid,gpa\nA,3")]
     [InlineData("hoTen,gpa\nAn,3")]
-    [InlineData("mssv,hoTen\nA,An")]
+    [InlineData("sid,hoTen\nA,An")]
     public void HeaderMissingColumnThrows(string csv) =>
         Assert.Throws<ArgumentException>(() => CsvImport.Parse(csv));
 
     [Theory]
     [InlineData("")]
     [InlineData("\n\n")]
-    [InlineData("mssv,hoTen,gpa")]
-    [InlineData("mssv,hoTen,gpa\n,,\n")]
+    [InlineData("sid,hoTen,gpa")]
+    [InlineData("sid,hoTen,gpa\n,,\n")]
     public void EmptyFilesGiveNoRows(string csv)
     {
         var (incoming, skipped) = CsvImport.Parse(csv);
@@ -116,7 +116,7 @@ public class CsvImportTests
     public void MergeAddsUpdatesAndKeepsOthers()
     {
         var svc = Seed.Service(); // DH250001..DH250020
-        var csv = "mssv,hoTen,gpa\n" +
+        var csv = "sid,hoTen,gpa\n" +
                   "DH250001,Nguyễn Văn An,3.45\n" +   // giống hệt -> giữ nguyên
                   "DH250002,Trần Thị Bích,1.00\n" +   // đổi GPA
                   "DH250003,Lê Hoàng Ánh,2.95\n" +    // đổi tên
@@ -143,9 +143,9 @@ public class CsvImportTests
         var rnd = new Random(seed);
         var svc = new StudentService();
         var model = new Dictionary<string, (string, double)>();
-        foreach (var s in Seed.Random(seed, 200)) { svc.Insert(s.Mssv, s.HoTen, s.Gpa); model[s.Mssv] = (s.HoTen, s.Gpa); }
+        foreach (var s in Seed.Random(seed, 200)) { svc.Insert(s.Sid, s.HoTen, s.Gpa); model[s.Sid] = (s.HoTen, s.Gpa); }
 
-        var csv = new StringBuilder("mssv;hoTen;gpa\n");
+        var csv = new StringBuilder("sid;hoTen;gpa\n");
         var seen = new HashSet<string>();
         for (int i = 0; i < 300; i++)
         {
@@ -180,7 +180,7 @@ public class CsvImportTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("mssv,hoTen,gpa\n")]
+    [InlineData("sid,hoTen,gpa\n")]
     [InlineData("A,An,7\nB,,3")]
     public void ReplaceWithNoValidRowsIsRefused(string csv)
     {
@@ -191,7 +191,7 @@ public class CsvImportTests
 
     // ---- Lớp / ngành (không bắt buộc) ----
     [Theory]
-    [InlineData("mssv,hoTen,gpa,lop\nA,An,3.5,cs0002\nB,Bình,2,\n")]   // có tiêu đề, ô trống
+    [InlineData("sid,hoTen,gpa,lop\nA,An,3.5,cs0002\nB,Bình,2,\n")]   // có tiêu đề, ô trống
     [InlineData("MSSV;Họ tên;Ngành;GPA\nA;An;CS0002;3,5\nB;Bình;;2")]  // cột ở giữa
     [InlineData("A,An,3.5, cs0002 \nB,Bình,2")]                         // không tiêu đề, cột 4
     public void ReadsOptionalMajor(string csv)
@@ -226,7 +226,7 @@ public class CsvImportTests
     {
         var svc = new StudentService();
         svc.Insert("A", "An", 3, "CS0002");
-        var r = CsvImport.Import(svc, "mssv,hoTen,gpa,major\nA,An,3,DS0001", ImportMode.Merge);
+        var r = CsvImport.Import(svc, "sid,hoTen,gpa,major\nA,An,3,DS0001", ImportMode.Merge);
         Assert.Equal(1, r.Updated);
         Assert.Equal("DS0001", svc.FindById("A")!.Major);
     }

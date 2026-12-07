@@ -24,7 +24,7 @@ public class ReviewFixTests
     public void DeleteWithMatchingOrEmptyNameSucceeds(string id, string? name)
     {
         var s = Seed.Service();
-        Assert.Equal(id, s.Delete(id, name).Mssv);
+        Assert.Equal(id, s.Delete(id, name).Sid);
         Assert.Equal(19, s.Count);
     }
 
@@ -34,8 +34,8 @@ public class ReviewFixTests
     {
         var s = Seed.Service();
         var r = s.ListAll("gpa");
-        for (int i = 0; i < r.Count; i++) Assert.Equal(i + 1, s.GetRank(r[i].Mssv));
-        Assert.Equal("DH250013", r[0].Mssv);   // GPA 4.00 đứng đầu
+        for (int i = 0; i < r.Count; i++) Assert.Equal(i + 1, s.GetRank(r[i].Sid));
+        Assert.Equal("DH250013", r[0].Sid);   // GPA 4.00 đứng đầu
     }
 
     [Theory]
@@ -43,7 +43,7 @@ public class ReviewFixTests
     [InlineData(5, "DH250013,DH250006,DH250002,DH250016,DH250010")]
     public void TopKOnSeed(int k, string expectedCsv)
     {
-        Assert.Equal(expectedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries), Seed.Service().TopK(k).Select(x => x.Mssv));
+        Assert.Equal(expectedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries), Seed.Service().TopK(k).Select(x => x.Sid));
     }
 
     [Theory]
@@ -61,8 +61,8 @@ public class ReviewFixTests
     {
         var s = Seed.Service();
         var st = s.SelectKth(k);
-        Assert.Equal(expectedId, st.Mssv);
-        Assert.Equal(k, s.GetRank(st.Mssv));   // SelectKth và GetRank là hai chiều ngược nhau
+        Assert.Equal(expectedId, st.Sid);
+        Assert.Equal(k, s.GetRank(st.Sid));   // SelectKth và GetRank là hai chiều ngược nhau
     }
 
     [Theory]
@@ -122,7 +122,7 @@ public class ReviewFixTests
     [InlineData("đỗ", "DH250009")] [InlineData("do", "DH250009")] [InlineData("quyen", "DH250016")]
     public void SuggestWithoutDiacriticsOrNfd(string prefix, string expectedCsv)
     {
-        var ids = Seed.Service().SuggestNames(prefix, 100).Select(x => x.Mssv).Order();
+        var ids = Seed.Service().SuggestNames(prefix, 100).Select(x => x.Sid).Order();
         Assert.Equal(expectedCsv.Split(','), ids);
     }
 
@@ -140,7 +140,7 @@ public class ReviewFixTests
             "DH250008", // Hương
             "DH250009", "DH250010", "DH250011", "DH250012", "DH250014", "DH250015", "DH250016", "DH250017", "DH250018", "DH250019", "DH250020",
         ];
-        Assert.Equal(expected, Seed.Service().ListAll("name").Select(x => x.Mssv));
+        Assert.Equal(expected, Seed.Service().ListAll("name").Select(x => x.Sid));
     }
 
     [Theory]

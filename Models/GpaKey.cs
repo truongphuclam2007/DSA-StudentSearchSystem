@@ -4,22 +4,22 @@ namespace StudentIndex.Models;
 public readonly struct GpaKey : IComparable<GpaKey>
 {
     public double Gpa { get; }
-    public string Mssv { get; }
+    public string Sid { get; }
 
-    public GpaKey(double gpa, string mssv)
+    public GpaKey(double gpa, string sid)
     {
         Gpa = gpa;
-        Mssv = mssv;
+        Sid = sid;
     }
 
     // Tạo khóa từ một sinh viên (lấy GPA hiện tại của sinh viên đó)
-    public static GpaKey From(Student s) => new GpaKey(s.Gpa, s.Mssv);
+    public static GpaKey From(Student s) => new GpaKey(s.Gpa, s.Sid);
 
     public int CompareTo(GpaKey other)
     {
         int c = Gpa.CompareTo(other.Gpa);
         if (c != 0) return c;
 
-        return string.CompareOrdinal(Mssv, other.Mssv);
+        return string.CompareOrdinal(Sid, other.Sid);
     }
 }
