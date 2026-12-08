@@ -277,7 +277,7 @@ public class StudentService
     };
 
     private SortedArray<Student> SortedById() =>
-        _sortedById ??= new SortedArray<Student>(_byId.ToArray(), CompareById);
+        _sortedById ??= new SortedArray<Student>(_byId.ToArray(), CompareById); // chuyển từ hash sang arr để có thể sort ID
 
     private SortedArray<Student> SortedByName() =>
         _sortedByName ??= new SortedArray<Student>(WithNameKeys(_byId.ToArray()), CompareByName);
