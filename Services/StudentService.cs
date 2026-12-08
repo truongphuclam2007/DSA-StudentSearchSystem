@@ -255,11 +255,6 @@ public class StudentService
         lock (_sync) return _byName.SearchByPrefix(prefix, limit);
     }
 
-    /// <summary>Hạng theo GPA (1 = cao nhất), -1 nếu không có. O(log n).</summary>
-    public int GetRank(string sid)
-    {
-        lock (_sync) return _byId.Find(sid.Trim()) is { } s ? _byGpa.GetRank(GpaKey.From(s)) : -1;
-    }
 
     /// <summary>
     /// Danh sách tất cả, sortBy = "id" | "name" | "gpa".

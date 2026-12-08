@@ -66,7 +66,7 @@ n = số sinh viên, k = số kết quả, L = độ dài tên, W = số từ tr
 | Insert / Delete / Update | O(log n + W · L · σ) trung bình, cộng O(n) dời chỗ trong `SortedArray` (chép bộ nhớ liên tiếp, ~1 ms / triệu) |
 | FindById | O(1) trung bình |
 | FindByGpa (đúng / khoảng) | O(log n + k log k) (lấy từ cây + sắp lại theo tên); k ≥ n/8: O(n) sắp đếm theo GPA |
-| CountByGpa (CountInRange) / GetRank / SelectKth | O(log n) |
+| CountByGpa (CountInRange) / SelectKth | O(log n) |
 | TopK | O(log n + k) (duyệt ngược cây, dừng sớm) |
 | ListAll theo GPA | O(n) (duyệt ngược cây, không cần sắp) |
 | ListAll theo MSSV / tên | O(n log n) lần đầu (merge sort), sau đó O(n) chép ra |

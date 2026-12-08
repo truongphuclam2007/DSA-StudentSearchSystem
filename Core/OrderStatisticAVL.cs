@@ -40,7 +40,6 @@
 // 4) "THỐNG KÊ THỨ TỰ" (order-statistic):
 //    Mỗi nút lưu thêm Size = số nút trong cây con của nó (tính cả chính nó).
 //    Nhờ Size ta trả lời trong O(log n) các câu hỏi:
-//      - GetRank: sinh viên này đứng thứ mấy theo GPA?
 //      - SelectKth: ai đứng thứ k?
 //      - CountInRange: có bao nhiêu người có GPA trong [a, b]?
 //    Size (cũng như Height) phải được cập nhật lại sau mỗi lần chèn/xóa/xoay.
@@ -90,25 +89,6 @@ public class OrderStatisticAvl
     }
 
     /// <summary>
-    /// Hạng của khóa, hạng 1 = GPA cao nhất. -1 nếu không có. O(log n).
-    /// Hạng = (số khóa LỚN HƠN khóa này) + 1.
-    /// Đi từ gốc xuống: mỗi khi rẽ TRÁI tại nút n, thì n và toàn bộ cây con phải
-    /// của n đều lớn hơn khóa cần tìm => cộng Size(n.Right) + 1.
-    /// </summary>
-    public int GetRank(GpaKey key)
-    {
-        int greater = 0;
-        for (var n = _root; n != null;)
-        {
-            int c = key.CompareTo(n.Key);
-            if (c == 0) return greater + Size(n.Right) + 1;  // tìm thấy: cộng nốt cây con phải
-            if (c < 0) { greater += Size(n.Right) + 1; n = n.Left; }
-            else n = n.Right;
-        }
-        return -1;
-    }
-
-    /// <summary>
     /// Sinh viên có hạng k (1 = GPA cao nhất). O(log n).
     /// Tại nút n, gọi r = Size(n.Right) (số khóa lớn hơn n trong cây con này):
     ///   - k ≤ r      : đáp án nằm bên phải.
@@ -146,12 +126,9 @@ public class OrderStatisticAvl
         return result;
     }
 
-    /// <summary>Duyệt trung thứ tự (trái - nút - phải) => GPA tăng dần. O(n).</summary>
-    public DynamicArray<Student> InOrder() => FindRange(double.MinValue, double.MaxValue);
-
     /// <summary>
     /// Duyệt trung thứ tự NGƯỢC (phải - nút - trái) => GPA giảm dần, đúng thứ tự hạng
-    /// 1, 2, 3, ... (khớp GetRank). Không cần sắp lại. O(n).
+    /// 1, 2, 3, ... (khớp SelectKth). Không cần sắp lại. O(n).
     /// </summary>
     public DynamicArray<Student> InOrderDescending() => TopK(int.MaxValue);
 

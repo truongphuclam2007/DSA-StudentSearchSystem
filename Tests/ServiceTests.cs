@@ -79,7 +79,7 @@ public class ServiceTests
         Assert.Null(s.FindById(id));
         Assert.DoesNotContain(st, s.FindByGpa());
         Assert.DoesNotContain(st, s.SuggestNames(st.HoTen, 100));
-        Assert.Equal(-1, s.GetRank(id));
+        Assert.Equal(-1, Seed.Rank(s, id));
         Assert.True(s.GpaIndex.IsBalanced());
     }
 
@@ -109,7 +109,7 @@ public class ServiceTests
         Assert.Equal(20, s.GpaIndex.Count);
         Assert.True(s.GpaIndex.IsBalanced());
         int expectedRank = s.ListAll().Count(x => x.Gpa > st.Gpa || (x.Gpa == st.Gpa && string.CompareOrdinal(x.Sid, id) > 0)) + 1;
-        Assert.Equal(expectedRank, s.GetRank(id));
+        Assert.Equal(expectedRank, Seed.Rank(s, id));
     }
 
     // ---- Update tên: di chuyển trong Trie ----
@@ -241,14 +241,14 @@ public class ServiceTests
         foreach (var sort in new[] { "id", "name", "gpa" }) Assert.Equal(20 - deletes, s.ListAll(sort).Count);
     }
 
-    // ---- GetRank ----
+    // ---- Hạng theo GPA ----
     [Theory]
     [InlineData("DH250013", 1)] [InlineData("DH250006", 2)] [InlineData("DH250002", 3)] [InlineData("DH250004", 7)]
     [InlineData("DH250001", 8)] [InlineData("DH250018", 10)] [InlineData("DH250008", 11)] [InlineData("DH250014", 20)]
     [InlineData("DH250999", -1)] [InlineData("", -1)]
-    public void GetRank(string id, int expected)
+    public void RankByGpa(string id, int expected)
     {
-        Assert.Equal(expected, Seed.Service().GetRank(id));
+        Assert.Equal(expected, Seed.Rank(Seed.Service(), id));
     }
 
     // ---- Nhất quán: 500 thao tác ngẫu nhiên, 3 chỉ mục luôn cùng tập MSSV ----
@@ -275,7 +275,7 @@ public class ServiceTests
             catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException) { }
         }
         var ids = s.ListAll().Select(x => x.Sid).ToHashSet();
-        Assert.True(ids.SetEquals(s.GpaIndex.InOrder().Select(x => x.Sid)));
+        Assert.True(ids.SetEquals(Seed.Ascending(s.GpaIndex).Select(x => x.Sid)));
         Assert.Equal(ids.Count, s.GpaIndex.Count);
         Assert.True(ids.SetEquals(s.NameIndex.SearchByPrefix("", int.MaxValue).Select(x => x.Sid)));
         Assert.True(s.GpaIndex.IsBalanced());

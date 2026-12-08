@@ -34,7 +34,7 @@ public class ReviewFixTests
     {
         var s = Seed.Service();
         var r = s.ListAll("gpa");
-        for (int i = 0; i < r.Count; i++) Assert.Equal(i + 1, s.GetRank(r[i].Sid));
+        for (int i = 0; i < r.Count; i++) Assert.Same(s.SelectKth(i + 1), r[i]); // vị trí i+1 = hạng i+1
         Assert.Equal("DH250013", r[0].Sid);   // GPA 4.00 đứng đầu
     }
 
@@ -62,7 +62,7 @@ public class ReviewFixTests
         var s = Seed.Service();
         var st = s.SelectKth(k);
         Assert.Equal(expectedId, st.Sid);
-        Assert.Equal(k, s.GetRank(st.Sid));   // SelectKth và GetRank là hai chiều ngược nhau
+        Assert.Equal(k, Seed.Rank(s, st.Sid));   // SelectKth và hạng là hai chiều ngược nhau
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public class ReviewFixTests
         foreach (var st in Seed.Random(seed, n)) t.Insert(st);
         var top = t.TopK(n / 3);
         for (int i = 0; i < top.Count; i++) Assert.Same(t.SelectKth(i + 1), top[i]);
-        Assert.Equal(t.InOrder().Reverse(), t.InOrderDescending());
+        Assert.Equal(Seed.Ascending(t).Reverse(), t.InOrderDescending());
     }
 
     [Theory]
