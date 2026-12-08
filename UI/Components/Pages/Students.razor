@@ -1,0 +1,729 @@
+@page "/students"
+@using System.Diagnostics
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@using StudentIndex.Core
+@implements IDisposable
+@inject AppState State
+
+<PageTitle>Student Search Engine</PageTitle>
+
+<header class="topbar">
+    <a class="brand" href="">
+        <Icon Name="search" />
+        <span>Student Search Engine</span>
+    </a>
+    <div class="topbar-actions">
+        <button class="btn-import" @onclick="OpenImport"><Icon Name="import" /><span>Import CSV</span></button>
+        <button class="btn-add" @onclick="OpenAdd"><Icon Name="plus" /><span>Add Student</span></button>
+    </div>
+</header>
+
+<main class="page">
+    @* ---- Số liệu tổng quan ---- *@
+    <section class="stats" aria-label="Overview">
+        <div class="stat stat-total">
+            <Icon Name="users" Class="stat-icon" />
+            <div class="stat-body">
+                <div class="stat-label"><span>Total</span> students</div>
+                <div class="stat-value">@Svc.Count</div>
+            </div>
+        </div>
+        <div class="stat stat-avg">
+            <Icon Name="podium" Class="stat-icon" />
+            <div class="stat-body">
+                <div class="stat-label"><span>Average</span> GPA</div>
+                <div class="stat-value">@(Svc.Count == 0 ? "–" : Fmt(averageGpa))</div>
+            </div>
+        </div>
+        <div class="stat stat-high">
+            <Icon Name="star" Class="stat-icon" />
+            <div class="stat-body">
+                <div class="stat-label"><span>Highest</span> GPA</div>
+                <div class="stat-value">@(Svc.Count == 0 ? "–" : Fmt(highestGpa))</div>
+            </div>
+        </div>
+        <div class="stat stat-dist">
+            <Icon Name="badge" Class="stat-icon" />
+            <div class="stat-body">
+                <div class="stat-label"><span>High</span> distinctions</div>
+                <div class="stat-value">@distinctions</div>
+                <div class="stat-note">GPA 3.60 and above</div>
+            </div>
+        </div>
+    </section>
+
+    @* ---- Bảng tìm kiếm ---- *@
+    <section class="panel search-panel">
+        <div class="panel-head">
+            <h1>Student Search Engine</h1>
+            <button class="btn-refresh" @onclick="ShowAll"><Icon Name="refresh" />Refresh / Show All</button>
+        </div>
+
+        <div class="finders">
+            <div class="finder finder-sid">
+                <label for="q-sid">Search by <span>SID</span></label>
+                <div class="finder-row">
+                    <input id="q-sid" @bind="sidQuery" @bind:event="oninput" @onkeydown="e => OnEnter(e, FindSid)" placeholder="e.g. DH250001" autocomplete="off" />
+                    <button @onclick="FindSid">Find</button>
+                </div>
+            </div>
+
+            <div class="finder finder-name">
+                <label for="q-name">Search by <span>NAME</span></label>
+                <div class="finder-row">
+                    <input id="q-name" value="@nameQuery" @oninput="OnNameInput" @onkeydown="e => OnEnter(e, FindName)"
+                           @onfocusout="HideSuggestionsSoon" placeholder="Type a name…" autocomplete="off" />
+                    <button @onclick="FindName">Find</button>
+                </div>
+                @if (suggestions.Length > 0)
+                {
+                    <ul class="suggest" role="listbox" aria-label="Name suggestions">
+                        @foreach (var s in suggestions)
+                        {
+                            <li><button @onmousedown="() => PickSuggestion(s)" @onmousedown:preventDefault><b>@s.HoTen</b><span>@s.Sid</span></button></li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            <div class="finder finder-gpa">
+                <label for="q-from">Search by <span>GPA</span></label>
+                <div class="finder-row">
+                    <input id="q-from" @bind="gpaFrom" @bind:event="oninput" @onkeydown="e => OnEnter(e, FindGpa)" placeholder="From" inputmode="decimal" aria-label="GPA from" />
+                    <span class="dash">-</span>
+                    <input @bind="gpaTo" @bind:event="oninput" @onkeydown="e => OnEnter(e, FindGpa)" placeholder="To" inputmode="decimal" aria-label="GPA to" />
+                    <button @onclick="FindGpa">Find</button>
+                </div>
+            </div>
+
+            <div class="finder finder-top">
+                <label for="q-top">Search by <span>TOP K</span></label>
+                <div class="finder-row">
+                    <input id="q-top" @bind="topK" @bind:event="oninput" @onkeydown="e => OnEnter(e, FindTop)" placeholder="10" inputmode="numeric" />
+                    <button @onclick="FindTop">Find</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel-foot">
+            <div class="mode"><span class="mode-label">Mode</span><span class="mode-chip">@modeLabel</span></div>
+            <div class="metrics" aria-live="polite">
+                @if (loading)
+                {
+                    <span class="loading"><span class="spinner" aria-hidden="true"></span>Loading...</span>
+                }
+                else
+                {
+                    <span class="found"><b>@rows.Count</b> students found</span>
+                    <span class="sep" aria-hidden="true"></span>
+                    <span class="time"><Icon Name="clock" />Time <b>@elapsedMs.ToString("0.000", CultureInfo.InvariantCulture)</b> <i>ms</i></span>
+                }
+            </div>
+        </div>
+    </section>
+
+    @* ---- Bảng kết quả ---- *@
+    <section class="panel table-panel @(loading ? "loading" : null)" aria-busy="@(loading ? "true" : "false")">
+        <div class="table-scroll">
+            <table class="results">
+                <thead>
+                    <tr>
+                        <th class="c-no">@(mode == Mode.TopK ? "Rank" : "No.")</th>
+                        <th class="c-sid">@SortHeader("SID", "id")</th>
+                        <th class="c-name">@SortHeader("Name", "name")</th>
+                        <th class="c-gpa">@SortHeader("GPA / Grade", "gpa")</th>
+                        <th class="c-act">Manipulate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (rows.Count == 0 && loading)
+                    {
+                        <tr class="empty"><td colspan="5">Loading...</td></tr>
+                    }
+                    else if (rows.Count == 0)
+                    {
+                        <tr class="empty">
+                            <td colspan="5">
+                                @(Svc.Count == 0 ? "The list is empty. Add a student or import a CSV file to start." : "No students match this search.")
+                                @if (Svc.Count > 0) { <button class="link" @onclick="ShowAll">Show all students</button> }
+                            </td>
+                        </tr>
+                    }
+                    @for (int i = PageStart; i < PageEnd; i++)
+                    {
+                        var s = rows[i];
+                        int n = i + 1;
+                        var grade = Grade(s.Gpa);
+                        <tr @key="s.Sid">
+                            <td class="c-no">
+                                @if (mode == Mode.TopK && n <= 3)
+                                {
+                                    <span class="medal medal-@n" title="Rank @n">@n</span>
+                                }
+                                else if (mode == Mode.TopK)
+                                {
+                                    <span class="rank-hash">#@n</span>
+                                }
+                                else
+                                {
+                                    @n
+                                }
+                            </td>
+                            <td class="c-sid">@s.Sid</td>
+                            <td class="c-name">@s.HoTen</td>
+                            <td class="c-gpa"><span class="gpa">@Fmt(s.Gpa)</span><span class="grade grade-@grade.Css">@grade.Label</span></td>
+                            <td class="c-act">
+                                <button class="icon-btn edit" @onclick="() => OpenEdit(s)" aria-label="Edit @s.HoTen"><Icon Name="gear" /></button>
+                                <span class="act-sep" aria-hidden="true"></span>
+                                <button class="icon-btn delete" @onclick="() => OpenDelete(s)" aria-label="Delete @s.HoTen"><Icon Name="trash" /></button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="table-foot">
+            <span>@(rows.Count == 0 ? "No students to display" : $"Displaying {PageStart + 1} - {PageEnd} of {rows.Count} students")</span>
+            @if (PageCount > 1)
+            {
+                <nav class="pager" aria-label="Pages">
+                    <button @onclick="() => GoTo(page - 1)" disabled="@(page == 0)" aria-label="Previous page"><Icon Name="chevron-left" /></button>
+                    @foreach (var p in PageWindow())
+                    {
+                        <button class="@(p == page ? "on" : null)" @onclick="() => GoTo(p)" aria-current="@(p == page ? "page" : null)">@(p + 1)</button>
+                    }
+                    <button @onclick="() => GoTo(page + 1)" disabled="@(page >= PageCount - 1)" aria-label="Next page"><Icon Name="chevron-right" /></button>
+                </nav>
+            }
+        </div>
+    </section>
+
+    <div class="footer-art" aria-hidden="true">
+        <img class="fa-left" src="img/kid-cap-thumbs.webp" alt="" />
+        <img class="fa-books" src="img/books.webp" alt="" />
+        <img class="fa-right" src="img/kid-cap-thumbs.webp" alt="" />
+    </div>
+</main>
+
+@* ---- Hộp thoại ---- *@
+@if (modal != Modal.None)
+{
+    <div class="backdrop" @onclick="CloseModal"></div>
+    <div class="dialog @(modal == Modal.Delete ? "dialog-confirm" : null)" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        @switch (modal)
+        {
+            case Modal.Delete when deleteTarget != null:
+                <div class="confirm-icon"><Icon Name="trash" /></div>
+                <h2 id="dialog-title">Confirm deletion?</h2>
+                <p class="confirm-text">Are you sure you want to delete this student?</p>
+                <p class="confirm-who">@deleteTarget.Sid @deleteTarget.HoTen</p>
+                <div class="dialog-actions wide">
+                    <button class="btn-solid red" @onclick="ConfirmDelete">Delete</button>
+                    <button class="btn-solid gray" @onclick="CloseModal">Cancel</button>
+                </div>
+                break;
+
+            case Modal.Add:
+            case Modal.Edit:
+                <h2 id="dialog-title" class="dialog-title">@(modal == Modal.Add ? "Add student" : "Edit information")</h2>
+                <div class="form">
+                    <label for="f-sid">Student ID (SID) <em>*</em></label>
+                    <input id="f-sid" @bind="fSid" disabled="@(modal == Modal.Edit)" placeholder="DH250021" autocomplete="off" />
+                    <label for="f-name">Student name <em>*</em></label>
+                    <input id="f-name" @bind="fName" placeholder="Nguyễn Văn An" autocomplete="off" />
+                    <label for="f-gpa">GPA (0.00 - 4.00) <em>*</em></label>
+                    <input id="f-gpa" class="input-gpa" @bind="fGpa" placeholder="3.50" inputmode="decimal" autocomplete="off" />
+                    @if (formError != null) { <p class="form-error" role="alert">@formError</p> }
+                </div>
+                <div class="dialog-actions">
+                    <button class="btn-solid gray" @onclick="CloseModal">Cancel</button>
+                    <button class="btn-solid green" @onclick="SaveForm">@(modal == Modal.Add ? "Add" : "Update")</button>
+                </div>
+                break;
+
+            case Modal.Import:
+                <h2 id="dialog-title" class="dialog-title">Import CSV</h2>
+                <div class="import-modes" role="radiogroup" aria-label="Import mode">
+                    <button role="radio" aria-checked="@(csvMode == ImportMode.Merge)" class="@(csvMode == ImportMode.Merge ? "on" : null)" @onclick="() => SetCsvMode(ImportMode.Merge)" disabled="@(csvBusy != null)">
+                        <b>Merge</b><span>Add new SIDs, update existing ones, keep everyone else.</span>
+                    </button>
+                    <button role="radio" aria-checked="@(csvMode == ImportMode.Replace)" class="@(csvMode == ImportMode.Replace ? "on" : null)" @onclick="() => SetCsvMode(ImportMode.Replace)" disabled="@(csvBusy != null)">
+                        <b>Replace</b><span>The file becomes the whole list. Students not in it are removed.</span>
+                    </button>
+                </div>
+                <div class="dropzone @(csvParsed != null && csvBusy == null ? "has-file" : null) @(csvBusy != null ? "busy" : null)">
+                    <InputFile OnChange="OnCsvSelected" accept=".csv,.txt" aria-label="Choose a CSV file" disabled="@(csvBusy != null)" />
+                    @if (csvBusy != null)
+                    {
+                        <span class="spinner" aria-hidden="true"></span>
+                        <b role="status" aria-live="polite">Loading...</b>
+                        <span>@csvBusy</span>
+                    }
+                    else if (csvParsed != null)
+                    {
+                        <Icon Name="file" />
+                        <b>@csvFileName</b>
+                        <span>@csvParsed.Incoming.Count valid rows, @csvParsed.Skipped.Count with errors. Choose another file to change it.</span>
+                    }
+                    else
+                    {
+                        <Icon Name="file" />
+                        <b>Choose a CSV file or drop it here</b>
+                        <span>Columns: SID, name, GPA (other columns are ignored). Comma, semicolon or tab separated.</span>
+                    }
+                </div>
+                @if (csvBusy == null && csvParsed != null && csvParsed.Skipped.Count > 0)
+                {
+                    <ul class="skipped" aria-label="Rows skipped">
+                        @for (int i = 0; i < Math.Min(csvParsed.Skipped.Count, MaxSkippedShown); i++) { <li>@csvParsed.Skipped[i]</li> }
+                        @if (csvParsed.Skipped.Count > MaxSkippedShown)
+                        {
+                            <li class="more">and @(csvParsed.Skipped.Count - MaxSkippedShown) more rows with errors</li>
+                        }
+                    </ul>
+                }
+                @if (replacePreview != null && csvBusy == null)
+                {
+                    <p class="replace-preview">
+                        Replacing <b>@Svc.Count</b> students with <b>@replacePreview.Service.Count</b> from the file:
+                        @replacePreview.Added new, @replacePreview.Updated changed, @replacePreview.Unchanged unchanged,
+                        <b>@replacePreview.Removed removed</b>.
+                    </p>
+                }
+                @if (formError != null) { <p class="form-error" role="alert">@formError</p> }
+                <div class="dialog-actions">
+                    <button class="btn-solid gray" @onclick="CloseModal" disabled="@(csvBusy != null)">Cancel</button>
+                    <button class="btn-solid @(csvMode == ImportMode.Replace ? "red" : "green")" @onclick="RunImport" disabled="@(csvBusy != null || csvParsed == null || csvParsed.Incoming.Count == 0)">
+                        @(csvMode == ImportMode.Replace ? "Replace list" : "Import")
+                    </button>
+                </div>
+                break;
+        }
+    </div>
+}
+
+@if (toast != null)
+{
+    <div class="toast @(toastOk ? "ok" : "err")" role="status" aria-live="polite" @key="toastKey">@toast</div>
+}
+
+@code {
+    private enum Mode { All, Sid, Name, Gpa, TopK }
+    private enum Modal { None, Add, Edit, Delete, Import }
+    private const int PageSize = 10;
+    private const double DistinctionGpa = 3.6;
+
+    private StudentService Svc => State.Service;
+
+    // Tìm kiếm
+    private string sidQuery = "", nameQuery = "", gpaFrom = "", gpaTo = "", topK = "10";
+    private Student[] suggestions = [];
+    private Mode mode = Mode.All;
+    private string modeLabel = "Show all";
+    private string sortBy = "id";
+    private Func<DynamicArray<Student>> lastQuery = () => new();
+    private DynamicArray<Student> rows = new();
+    private double elapsedMs;
+    private int page;
+    private bool loading;   // truy vấn đang chạy nền: hiện "Loading...", bảng cũ vẫn xem được
+    private int queryRun;   // số thứ tự lần chạy; kết quả của lần cũ hơn lần mới nhất bị bỏ
+
+    // Số liệu
+    private double averageGpa, highestGpa;
+    private int distinctions;
+
+    // Hộp thoại
+    private Modal modal;
+    private Student? deleteTarget;
+    private string fSid = "", fName = "", fGpa = "";
+    private string? formError;
+    private ImportMode csvMode = ImportMode.Merge;
+    private string csvFileName = "";
+    private CsvParseResult? csvParsed;
+    private CsvImportResult? replacePreview;
+    private const long MaxCsvBytes = 50 * 1024 * 1024; // 50 MB ≈ 1 triệu dòng
+    private const int MaxSkippedShown = 50;             // file lớn có thể có rất nhiều dòng lỗi
+    private string? csvBusy;                            // != null: đang đọc / nhập, hiện "Loading..." kèm mô tả
+
+    // Thông báo
+    private string? toast;
+    private bool toastOk;
+    private int toastKey;
+    private CancellationTokenSource? toastTimer;
+
+    protected override Task OnInitializedAsync() => ShowAll();
+
+    // ================================================================ Tìm kiếm
+
+    private Task ShowAll()
+    {
+        mode = Mode.All;
+        modeLabel = sortBy switch { "name" => "Show all, by name", "gpa" => "Show all, by GPA", _ => "Show all" };
+        string by = sortBy;
+        return Query(() => Svc.ListAll(by));
+    }
+
+    private async Task FindSid()
+    {
+        var id = sidQuery.Trim();
+        if (id.Length == 0) { Toast("Enter a student ID to search", false); return; }
+        mode = Mode.Sid;
+        modeLabel = $"SID {id}";
+        bool done = await Query(() =>
+        {
+            var list = new DynamicArray<Student>();
+            if (Svc.FindById(id) is { } s) list.Add(s);
+            return list;
+        });
+        if (done && rows.Count == 0) Toast($"No student with SID {id}", false);
+    }
+
+    private Task FindName()
+    {
+        var q = nameQuery.Trim();
+        suggestions = [];
+        if (q.Length == 0) { Toast("Type part of a name to search", false); return Task.CompletedTask; }
+        mode = Mode.Name;
+        modeLabel = $"Name “{q}”";
+        return Query(() => DynamicArray<Student>.From(Svc.SuggestNames(q, Math.Max(1, Svc.Count))));
+    }
+
+    private Task FindGpa()
+    {
+        double lo, hi;
+        try
+        {
+            lo = ParseGpa(gpaFrom, "From") ?? 0.0;
+            hi = ParseGpa(gpaTo, "To") ?? 4.0;
+        }
+        catch (FormatException e) { Toast(e.Message, false); return Task.CompletedTask; }
+        if (lo > hi) { Toast("“From” must not be greater than “To”", false); return Task.CompletedTask; }
+        mode = Mode.Gpa;
+        modeLabel = $"GPA {Fmt(lo)} - {Fmt(hi)}";
+        return Query(() => Svc.FindByGpa(low: lo, high: hi));
+    }
+
+    private Task FindTop()
+    {
+        if (!int.TryParse(topK.Trim(), out int k) || k < 1) { Toast("K must be a whole number of 1 or more", false); return Task.CompletedTask; }
+        mode = Mode.TopK;
+        modeLabel = $"Top {k} GPA";
+        return Query(() => Svc.TopK(k));
+    }
+
+    // Chạy truy vấn, đo thời gian, về trang 1. Truy vấn được nhớ để chạy lại sau khi sửa dữ liệu.
+    // Trả về false nếu đã có truy vấn mới hơn thay chỗ (kết quả lần này bị bỏ).
+    private Task<bool> Query(Func<DynamicArray<Student>> q)
+    {
+        lastQuery = q;
+        page = 0;
+        return Rerun();
+    }
+
+    /// <summary>
+    /// Chạy lại truy vấn gần nhất trên luồng nền. Với 1 triệu sinh viên một truy vấn có thể
+    /// mất vài giây (vd. GPA 0 - 4 phải sắp cả triệu người): trong lúc đó trang hiện "Loading..."
+    /// và vẫn bấm được, thay vì đứng im.
+    /// </summary>
+    private async Task<bool> Rerun()
+    {
+        int run = ++queryRun;
+        var q = lastQuery;
+        loading = true;
+        StateHasChanged();
+        try
+        {
+            var (result, ms, stats) = await Task.Run(() =>
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                var r = q();
+                double elapsed = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                return (r, elapsed, ComputeStats());
+            });
+            if (run != queryRun) return false;   // người dùng đã bấm tìm cái khác trong lúc chờ
+            rows = result;
+            elapsedMs = ms;
+            (highestGpa, distinctions, averageGpa) = stats;
+            page = Math.Clamp(page, 0, Math.Max(0, PageCount - 1));
+            return true;
+        }
+        finally
+        {
+            if (run == queryRun) loading = false;
+        }
+    }
+
+    // Tổng quan: điểm cao nhất = hạng 1 (SelectKth), số xuất sắc = CountInRange, đều O(log n);
+    // trung bình lấy từ tổng GPA cộng dồn trong StudentService, O(1).
+    private (double Highest, int Distinctions, double Average) ComputeStats()
+    {
+        var svc = Svc;
+        double highest = 0;
+        try { if (svc.Count > 0) highest = svc.SelectKth(1).Gpa; }
+        catch (ArgumentException) { }   // vừa bị xóa hết giữa hai lệnh
+        return (highest, svc.CountByGpa(DistinctionGpa, 4.0), svc.AverageGpa);
+    }
+
+    private Task ChangeSort(string key)
+    {
+        if (mode != Mode.All) return Task.CompletedTask;
+        sortBy = key;
+        return ShowAll();
+    }
+
+    private RenderFragment SortHeader(string text, string key) => __builder =>
+    {
+        if (mode == Mode.All)
+        {
+            <button class="th-sort @(sortBy == key ? "on" : null)" @onclick="() => ChangeSort(key)" title="Sort by @text">@text<Icon Name="sort" /></button>
+        }
+        else
+        {
+            @text
+        }
+    };
+
+    private Task OnEnter(KeyboardEventArgs e, Func<Task> find) => e.Key == "Enter" ? find() : Task.CompletedTask;
+
+    // Gợi ý tên khi gõ (Trie, tìm theo tiền tố có dấu hay không dấu)
+    private void OnNameInput(ChangeEventArgs e)
+    {
+        nameQuery = e.Value?.ToString() ?? "";
+        suggestions = nameQuery.Trim().Length == 0 ? [] : Svc.SuggestNames(nameQuery, 6);
+    }
+
+    private Task PickSuggestion(Student s)
+    {
+        nameQuery = s.HoTen;
+        sidQuery = s.Sid;
+        suggestions = [];
+        return FindSid();
+    }
+
+    private async Task HideSuggestionsSoon()
+    {
+        await Task.Delay(150);
+        suggestions = [];
+    }
+
+    // ================================================================ Phân trang
+
+    private int PageCount => (rows.Count + PageSize - 1) / PageSize;
+    private int PageStart => Math.Min(page * PageSize, rows.Count);
+    private int PageEnd => Math.Min(PageStart + PageSize, rows.Count);
+    private void GoTo(int p) => page = Math.Clamp(p, 0, Math.Max(0, PageCount - 1));
+
+    private IEnumerable<int> PageWindow()
+    {
+        int from = Math.Max(0, Math.Min(page - 2, PageCount - 5));
+        for (int p = from; p < Math.Min(PageCount, from + 5); p++) yield return p;
+    }
+
+    // ================================================================ Thêm / sửa / xóa
+
+    private void OpenAdd()
+    {
+        (fSid, fName, fGpa, formError) = ("", "", "", null);
+        modal = Modal.Add;
+    }
+
+    private void OpenEdit(Student s)
+    {
+        (fSid, fName, fGpa, formError) = (s.Sid, s.HoTen, Fmt(s.Gpa), null);
+        modal = Modal.Edit;
+    }
+
+    private void OpenDelete(Student s)
+    {
+        deleteTarget = s;
+        modal = Modal.Delete;
+    }
+
+    private void CloseModal()
+    {
+        if (csvBusy != null) return;   // đang đọc / nhập CSV: chờ xong mới đóng được
+        modal = Modal.None;
+        formError = null;
+        replacePreview = null;
+        csvParsed = null;
+    }
+
+    private async Task SaveForm()
+    {
+        // Kiểm tra ngay trên form để báo lỗi rõ ràng, trước khi gọi StudentService.
+        string id = fSid.Trim(), name = fName.Trim();
+        double? gpa;
+        try { gpa = ParseGpa(fGpa, "GPA"); }
+        catch (FormatException e) { formError = e.Message; return; }
+        formError = id.Length == 0 ? "Enter the student ID."
+                  : name.Length == 0 ? "Enter the student's name."
+                  : gpa == null ? "Enter the GPA."
+                  : gpa < 0 || gpa > 4 ? "GPA must be between 0.00 and 4.00."
+                  : null;
+        if (formError != null) return;
+
+        try
+        {
+            Student s;
+            if (modal == Modal.Add)
+            {
+                s = Svc.Insert(id, name, gpa!.Value);
+                State.Save();
+                Toast($"Added {s.HoTen}", true);
+            }
+            else
+            {
+                s = Svc.Update(id, name, gpa);
+                State.Save();
+                Toast($"Successfully updated {s.HoTen}", true);
+            }
+            modal = Modal.None;
+        }
+        catch (InvalidOperationException) { formError = null; Toast($"SID {id} already exists", false); return; }
+        catch (KeyNotFoundException) { modal = Modal.None; Toast($"SID {id} no longer exists", false); }
+        catch (ArgumentException e) { formError = e.Message; return; }
+        await Rerun();
+    }
+
+    private async Task ConfirmDelete()
+    {
+        var target = deleteTarget;
+        modal = Modal.None;
+        if (target == null) return;
+        try
+        {
+            var s = Svc.Delete(target.Sid);
+            State.Save();
+            Toast($"Successfully deleted {s.HoTen}", true);
+        }
+        catch (KeyNotFoundException) { Toast($"SID {target.Sid} no longer exists", false); }
+        await Rerun();
+    }
+
+    // ================================================================ Nhập CSV
+
+    private void OpenImport()
+    {
+        (csvParsed, replacePreview, formError, csvFileName) = (null, null, null, "");
+        modal = Modal.Import;
+    }
+
+    private async Task SetCsvMode(ImportMode m)
+    {
+        if (csvBusy != null || csvMode == m) return;
+        csvMode = m;
+        if (m == ImportMode.Replace && csvParsed != null && csvParsed.Incoming.Count > 0)
+            await RunBusy("Comparing the file with the current list", () => UpdateReplacePreview());
+        else
+            replacePreview = null;
+    }
+
+    private async Task OnCsvSelected(InputFileChangeEventArgs e)
+    {
+        (csvParsed, replacePreview, formError) = (null, null, null);
+        csvFileName = e.File.Name;
+        try
+        {
+            if (e.File.Size > MaxCsvBytes) throw new ArgumentException($"The file is larger than {MaxCsvBytes / 1024 / 1024} MB.");
+            csvBusy = $"Uploading {csvFileName}";
+            StateHasChanged();
+            using var buffer = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(MaxCsvBytes)) await stream.CopyToAsync(buffer);
+            byte[] bytes = buffer.ToArray();
+            await RunBusy($"Reading {csvFileName}", () =>
+            {
+                csvParsed = CsvImport.Parse(CsvImport.Decode(bytes));
+                UpdateReplacePreview();
+            });
+            if (csvParsed is { Incoming.Count: 0 }) formError = "This file has no valid rows. Check the columns: SID, name, GPA.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+            formError = $"Could not read {csvFileName}: {ex.Message}";
+        }
+        finally { csvBusy = null; }
+    }
+
+    /// <summary>
+    /// Hiện "Loading..." rồi chạy việc nặng trên luồng nền, để trang vẽ được thông báo
+    /// thay vì đứng im (file 50 MB mất cỡ 20 giây mỗi bước).
+    /// </summary>
+    private async Task RunBusy(string what, Action work)
+    {
+        csvBusy = what;
+        StateHasChanged();
+        try { await Task.Run(work); }
+        finally { csvBusy = null; }
+    }
+
+    // Chế độ thay thế: tính trước số liệu (không sửa danh sách hiện tại) để người dùng xem lại.
+    private void UpdateReplacePreview()
+    {
+        replacePreview = null;
+        if (csvMode != ImportMode.Replace || csvParsed == null || csvParsed.Incoming.Count == 0) return;
+        replacePreview = CsvImport.Apply(Svc, csvParsed, ImportMode.Replace);
+    }
+
+    private async Task RunImport()
+    {
+        if (csvBusy != null || csvParsed == null || csvParsed.Incoming.Count == 0) return;
+        var parsed = csvParsed;
+        try
+        {
+            CsvImportResult? result = null;
+            await RunBusy($"Importing {parsed.Incoming.Count:N0} students", () => result = State.ImportCsv(parsed, csvMode));
+            var r = result!;
+            string removed = r.Mode == ImportMode.Replace ? $", {r.Removed} removed" : "";
+            string skipped = r.Skipped.Count > 0 ? $", {r.Skipped.Count} rows skipped" : "";
+            CloseModal();
+            Toast($"Imported {csvFileName}: {r.Added} added, {r.Updated} updated{removed}{skipped}", true);
+            await ShowAll();
+        }
+        catch (ArgumentException e) { formError = e.Message; }
+    }
+
+    // ================================================================ Tiện ích
+
+    private void Toast(string text, bool ok)
+    {
+        toast = text;
+        toastOk = ok;
+        toastKey++;
+        toastTimer?.Cancel();
+        var cts = toastTimer = new CancellationTokenSource();
+        _ = HideToastLater(cts.Token);
+    }
+
+    private async Task HideToastLater(CancellationToken token)
+    {
+        try { await Task.Delay(3500, token); }
+        catch (TaskCanceledException) { return; }
+        toast = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => toastTimer?.Cancel();
+
+    private record GradeInfo(string Label, string Css);
+
+    // Thang xếp loại 4.0: Xuất sắc 3.6+, Giỏi 3.2+, Khá 2.5+, Trung bình 2.0+, Yếu dưới 2.0
+    private static GradeInfo Grade(double gpa) => gpa switch
+    {
+        >= 3.6 => new("Excellent", "excellent"),
+        >= 3.2 => new("Very good", "verygood"),
+        >= 2.5 => new("Good", "good"),
+        >= 2.0 => new("Average", "average"),
+        _ => new("Weak", "weak"),
+    };
+
+    // Nhận cả "3.4" và "3,4"; ô trống -> null
+    private static double? ParseGpa(string text, string field)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return v;
+        throw new FormatException($"{field} is not a number: “{text.Trim()}”");
+    }
+
+    private static string Fmt(double g) => g.ToString("0.00", CultureInfo.InvariantCulture);
+}

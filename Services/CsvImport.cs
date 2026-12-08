@@ -1,0 +1,335 @@
+// Services/CsvImport.cs
+// =============================================================================
+// NHẬP DANH SÁCH SINH VIÊN TỪ FILE CSV — hai chế độ
+// =============================================================================
+//   Merge   (gộp)       : MSSV đã có -> cập nhật tên/GPA; MSSV mới -> thêm;
+//                         sinh viên không có trong file -> giữ nguyên.
+//   Replace (thay thế)  : danh sách mới = đúng các sinh viên hợp lệ trong file.
+//
+// Làm hai bước để không bao giờ để ba chỉ mục ở trạng thái sửa dở:
+//   1. Parse: đọc CSV, dựng một StudentService TẠM qua Insert (kiểm tra hợp lệ,
+//      phát hiện trùng MSSV trong file). Dòng lỗi bị bỏ qua và ghi lý do.
+//   2. Apply: chỉ dùng dữ liệu ĐÃ hợp lệ ở bước 1, nên Insert/Update không thể lỗi.
+//
+// Chấp nhận file xuất từ Excel:
+//   - Dấu phân cách ',' ';' hoặc tab (tự nhận ra), kể cả dòng "sep=;" ở đầu.
+//   - Ô bọc "..." (có thể chứa dấu phân cách, xuống dòng, "" = một dấu ").
+//   - GPA "3.45" hoặc "3,45".
+//   - UTF-8 (có hoặc không BOM); nếu không phải UTF-8 thì đọc theo Windows-1258.
+//   - Dòng tiêu đề tùy chọn: sid / họ tên / gpa (có dấu hay không, thứ tự bất kỳ);
+//     cột khác bị bỏ qua. Không có tiêu đề thì cột 1 = MSSV, cột 2 = họ tên, còn GPA
+//     là cột 3 — trừ khi cột 3 không phải số mà một cột sau là số (vd "SID, tên,
+//     ngành, GPA"): khi đó lấy cột đó. Các cột thừa bị bỏ qua.
+// =============================================================================
+using System.Globalization;
+using System.Text;
+using StudentIndex.Core;
+using StudentIndex.Models;
+namespace StudentIndex.Services;
+
+/// <summary>Cách áp dữ liệu CSV vào danh sách hiện tại.</summary>
+public enum ImportMode
+{
+    /// <summary>Thêm MSSV mới, cập nhật MSSV đã có, giữ nguyên phần còn lại.</summary>
+    Merge,
+    /// <summary>Thay toàn bộ danh sách bằng các sinh viên hợp lệ trong file.</summary>
+    Replace,
+}
+
+/// <summary>Kết quả đọc file CSV (bước 1), chưa đụng tới danh sách hiện tại.</summary>
+/// <param name="Incoming">Các sinh viên hợp lệ trong file (không trùng MSSV).</param>
+/// <param name="Skipped">Lý do bỏ qua từng dòng lỗi, kèm số dòng trong file.</param>
+public record CsvParseResult(StudentService Incoming, DynamicArray<string> Skipped);
+
+/// <summary>Kết quả sau khi áp vào danh sách (bước 2).</summary>
+/// <param name="Service">Danh sách sau khi nhập (Merge: chính đối tượng cũ; Replace: đối tượng mới).</param>
+public record CsvImportResult(
+    StudentService Service, ImportMode Mode,
+    int Added, int Updated, int Unchanged, int Removed,
+    DynamicArray<string> Skipped);
+
+/// <summary>Đọc CSV và nhập vào StudentService theo chế độ Merge hoặc Replace.</summary>
+public static class CsvImport
+{
+    /// <summary>Đọc + áp trong một lần gọi.</summary>
+    public static CsvImportResult Import(StudentService current, string csvText, ImportMode mode) =>
+        Apply(current, Parse(csvText), mode);
+
+    // ---------------------------------------------------------------- Bước 1
+
+    /// <summary>
+    /// Đọc nội dung CSV thành một StudentService tạm. Không ném lỗi vì dòng hỏng
+    /// (chỉ ghi vào Skipped); ném ArgumentException nếu tiêu đề thiếu cột.
+    /// </summary>
+    public static CsvParseResult Parse(string csvText)
+    {
+        var incoming = new StudentService();
+        var skipped = new DynamicArray<string>();
+        var records = ReadRecords(csvText);
+        if (records.Count == 0) return new CsvParseResult(incoming, skipped);
+
+        // Mặc định không có tiêu đề: MSSV, họ tên, GPA theo thứ tự.
+        int idCol = 0, nameCol = 1, gpaCol = 2, first = 0;
+        if (TryReadHeader(records[0].Fields, out int hId, out int hName, out int hGpa))
+            (idCol, nameCol, gpaCol, first) = (hId, hName, hGpa, 1);
+        else
+            gpaCol = GuessGpaColumn(records);
+        int needed = Math.Max(idCol, Math.Max(nameCol, gpaCol)) + 1;
+
+        for (int i = first; i < records.Count; i++)
+        {
+            var (line, f) = records[i];
+            if (IsBlank(f)) continue; // dòng trống (thường ở cuối file) bỏ qua lặng lẽ
+            try
+            {
+                if (f.Length < needed)
+                    throw new ArgumentException($"Thiếu cột (có {f.Length}, cần {needed}).");
+                incoming.Insert(f[idCol], f[nameCol], ParseGpa(f[gpaCol]));
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+                skipped.Add($"Dòng {line}: {FirstLine(e.Message)}");
+            }
+        }
+        return new CsvParseResult(incoming, skipped);
+    }
+
+    /// <summary>
+    /// Giải mã bytes của file: UTF-8 (bỏ BOM) nếu hợp lệ, nếu không thì Windows-1258
+    /// (mã hóa tiếng Việt mặc định khi Excel lưu "CSV" thường).
+    /// </summary>
+    public static string Decode(byte[] bytes)
+    {
+        try
+        {
+            var text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+            return text.Length > 0 && text[0] == '﻿' ? text[1..] : text;
+        }
+        catch (DecoderFallbackException)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            return Encoding.GetEncoding(1258).GetString(bytes).Normalize(NormalizationForm.FormC);
+        }
+    }
+
+    // ---------------------------------------------------------------- Bước 2
+
+    /// <summary>
+    /// Áp dữ liệu đã đọc vào danh sách hiện tại.
+    /// Replace mà file không có dòng hợp lệ nào -> ArgumentException (tránh xóa sạch nhầm).
+    /// </summary>
+    public static CsvImportResult Apply(StudentService current, CsvParseResult parsed, ImportMode mode)
+    {
+        var incoming = parsed.Incoming;
+        int added = 0, updated = 0, unchanged = 0, removed = 0;
+
+        if (mode == ImportMode.Replace)
+        {
+            if (incoming.Count == 0)
+                throw new ArgumentException("File không có dòng hợp lệ nào — không thay thế để tránh xóa hết danh sách.");
+            foreach (var s in incoming.ListAll())
+            {
+                var old = current.FindById(s.Sid);
+                if (old == null) added++;
+                else if (SameData(old, s)) unchanged++;
+                else updated++;
+            }
+            removed = current.Count - updated - unchanged; // ai có trong danh sách cũ mà không có trong file
+            return new CsvImportResult(incoming, mode, added, updated, unchanged, removed, parsed.Skipped);
+        }
+
+        // Merge: mọi dòng ở đây đã hợp lệ và không trùng nhau => Insert/Update không thể ném lỗi.
+        foreach (var s in incoming.ListAll())
+        {
+            var old = current.FindById(s.Sid);
+            if (old == null) { current.Insert(s.Sid, s.HoTen, s.Gpa); added++; }
+            else if (SameData(old, s)) unchanged++;
+            else { current.Update(s.Sid, s.HoTen, s.Gpa); updated++; }
+        }
+        return new CsvImportResult(current, mode, added, updated, unchanged, removed, parsed.Skipped);
+    }
+
+    private static bool SameData(Student a, Student b) => a.HoTen == b.HoTen && a.Gpa == b.Gpa;
+
+    // ---------------------------------------------------------------- Đọc CSV
+
+    /// <summary>Tách văn bản CSV thành các bản ghi, mỗi bản ghi nhớ số dòng bắt đầu.</summary>
+    internal static DynamicArray<(int Line, string[] Fields)> ReadRecords(string text)
+    {
+        var records = new DynamicArray<(int, string[])>();
+        if (text.Length > 0 && text[0] == '﻿') text = text[1..];
+
+        int pos = 0, line = 1;
+        char sep;
+        // Excel có thể ghi "sep=;" ở dòng đầu để báo dấu phân cách.
+        if (text.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) && text.Length > 4 && text[4] is not ('\r' or '\n'))
+        {
+            sep = text[4];
+            pos = 5;
+            while (pos < text.Length && text[pos] is not ('\r' or '\n')) pos++;
+            pos = SkipNewline(text, pos, ref line);
+        }
+        else sep = DetectSeparator(text);
+
+        var fields = new DynamicArray<string>();
+        var cell = new StringBuilder();
+        bool inQuotes = false;
+        int recordLine = line;
+
+        while (pos < text.Length)
+        {
+            char c = text[pos];
+            if (inQuotes)
+            {
+                if (c == '"')
+                {
+                    if (pos + 1 < text.Length && text[pos + 1] == '"') { cell.Append('"'); pos += 2; continue; } // "" -> "
+                    inQuotes = false; pos++; continue;
+                }
+                if (c == '\n') line++;
+                cell.Append(c); pos++;
+            }
+            else if (c == '"' && cell.Length == 0) { inQuotes = true; pos++; }
+            else if (c == sep) { fields.Add(cell.ToString()); cell.Clear(); pos++; }
+            else if (c is '\r' or '\n')
+            {
+                fields.Add(cell.ToString()); cell.Clear();
+                records.Add((recordLine, fields.ToArray()));
+                fields = new DynamicArray<string>();
+                pos = SkipNewline(text, pos, ref line);
+                recordLine = line;
+            }
+            else { cell.Append(c); pos++; }
+        }
+        // Bản ghi cuối không có xuống dòng
+        if (cell.Length > 0 || fields.Count > 0 || inQuotes)
+        {
+            fields.Add(cell.ToString());
+            records.Add((recordLine, fields.ToArray()));
+        }
+        return records;
+    }
+
+    // Bỏ qua "\r\n", "\r" hoặc "\n" và tăng số dòng.
+    private static int SkipNewline(string text, int pos, ref int line)
+    {
+        if (pos < text.Length && text[pos] == '\r') pos++;
+        if (pos < text.Length && text[pos] == '\n') pos++;
+        line++;
+        return pos;
+    }
+
+    /// <summary>Đếm ',', ';', tab ở dòng đầu (ngoài ngoặc kép); chọn ký tự nhiều nhất, hòa thì ','.</summary>
+    private static char DetectSeparator(string text)
+    {
+        int comma = 0, semi = 0, tab = 0;
+        bool inQuotes = false;
+        foreach (char c in text)
+        {
+            if (c == '"') inQuotes = !inQuotes;
+            else if (inQuotes) continue;
+            else if (c is '\r' or '\n') break;
+            else if (c == ',') comma++;
+            else if (c == ';') semi++;
+            else if (c == '\t') tab++;
+        }
+        if (semi > comma && semi >= tab) return ';';
+        if (tab > comma && tab > semi) return '\t';
+        return ',';
+    }
+
+    /// <summary>
+    /// Dòng đầu là tiêu đề nếu có ít nhất một ô là tên cột đã biết. Khi đó phải có đủ
+    /// MSSV, họ tên, GPA, nếu không ném ArgumentException. Các cột khác bị bỏ qua.
+    /// </summary>
+    private static bool TryReadHeader(string[] cells, out int id, out int name, out int gpa)
+    {
+        id = name = gpa = -1;
+        for (int i = 0; i < cells.Length; i++)
+        {
+            switch (HeaderKey(cells[i]))
+            {
+                case "id": if (id < 0) id = i; break;
+                case "name": if (name < 0) name = i; break;
+                case "gpa": if (gpa < 0) gpa = i; break;
+            }
+        }
+        if (id < 0 && name < 0 && gpa < 0) return false;
+        if (id < 0 || name < 0 || gpa < 0)
+        {
+            var missing = new DynamicArray<string>();
+            if (id < 0) missing.Add("MSSV");
+            if (name < 0) missing.Add("Họ tên");
+            if (gpa < 0) missing.Add("GPA");
+            throw new ArgumentException($"Dòng tiêu đề thiếu cột: {string.Join(", ", missing.ToArray())}.");
+        }
+        return true;
+    }
+
+    // "Họ và tên" -> "hovaten" -> "name"; "Mã SV" -> "masv" -> "id" ...
+    private static string? HeaderKey(string cell)
+    {
+        var sb = new StringBuilder();
+        foreach (char c in VietnameseText.Fold(cell))
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+        return sb.ToString() switch
+        {
+            "sid" or "mssv" or "masv" or "masosinhvien" or "maso" or "id" or "studentid" => "id",
+            "hoten" or "hovaten" or "ten" or "name" or "fullname" or "tensinhvien" => "name",
+            "gpa" or "diem" or "diemtb" or "diemtrungbinh" => "gpa",
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// File không tiêu đề: GPA mặc định là cột 3. Nếu trong tối đa 50 dòng đầu cột 3 không
+    /// phải số mà một cột phía sau là số trong [0, 4] (vd "SID, tên, ngành, GPA") thì lấy cột đó.
+    /// </summary>
+    private static int GuessGpaColumn(DynamicArray<(int Line, string[] Fields)> records)
+    {
+        int best = 2, bestHits = GpaHits(records, 2);
+        for (int col = 3; col < 8; col++)
+        {
+            int hits = GpaHits(records, col);
+            if (hits > bestHits) (best, bestHits) = (col, hits);
+        }
+        return best;
+    }
+
+    // Trong tối đa 50 dòng đầu không trống, đếm số dòng có ô thứ col là một GPA hợp lệ.
+    private static int GpaHits(DynamicArray<(int Line, string[] Fields)> records, int col)
+    {
+        int hits = 0, seen = 0;
+        for (int i = 0; i < records.Count && seen < 50; i++)
+        {
+            var f = records[i].Fields;
+            if (IsBlank(f)) continue;
+            seen++;
+            if (col < f.Length && double.TryParse(f[col].Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var g)
+                && g >= 0 && g <= 4) hits++;
+        }
+        return hits;
+    }
+
+    // Nhận "3.45" và "3,45"; ô trống hay chữ -> ArgumentException.
+    private static double ParseGpa(string text)
+    {
+        var t = text.Trim();
+        if (t.Length == 0) throw new ArgumentException("GPA rỗng.");
+        if (double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return v;
+        throw new ArgumentException($"GPA không phải là số: \"{t}\".");
+    }
+
+    private static bool IsBlank(string[] fields)
+    {
+        foreach (var f in fields) if (!string.IsNullOrWhiteSpace(f)) return false;
+        return true;
+    }
+
+    // ArgumentException thêm " (Parameter 'x')" vào Message — chỉ giữ phần đầu cho dễ đọc.
+    private static string FirstLine(string msg)
+    {
+        int i = msg.IndexOf(" (Parameter", StringComparison.Ordinal);
+        return i >= 0 ? msg[..i] : msg;
+    }
+}
