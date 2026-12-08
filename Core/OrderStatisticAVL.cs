@@ -40,7 +40,6 @@
 // 4) "THỐNG KÊ THỨ TỰ" (order-statistic):
 //    Mỗi nút lưu thêm Size = số nút trong cây con của nó (tính cả chính nó).
 //    Nhờ Size ta trả lời trong O(log n) các câu hỏi:
-//      - GetRank: sinh viên này đứng thứ mấy theo GPA?
 //      - SelectKth: ai đứng thứ k?
 //      - CountInRange: có bao nhiêu người có GPA trong [a, b]?
 //    Size (cũng như Height) phải được cập nhật lại sau mỗi lần chèn/xóa/xoay.
@@ -90,25 +89,6 @@ public class OrderStatisticAvl
     }
 
     /// <summary>
-    /// Hạng của khóa, hạng 1 = GPA cao nhất. -1 nếu không có. O(log n).
-    /// Hạng = (số khóa LỚN HƠN khóa này) + 1.
-    /// Đi từ gốc xuống: mỗi khi rẽ TRÁI tại nút n, thì n và toàn bộ cây con phải
-    /// của n đều lớn hơn khóa cần tìm => cộng Size(n.Right) + 1.
-    /// </summary>
-    public int GetRank(GpaKey key)
-    {
-        int greater = 0;
-        for (var n = _root; n != null;)
-        {
-            int c = key.CompareTo(n.Key);
-            if (c == 0) return greater + Size(n.Right) + 1;  // tìm thấy: cộng nốt cây con phải
-            if (c < 0) { greater += Size(n.Right) + 1; n = n.Left; }
-            else n = n.Right;
-        }
-        return -1;
-    }
-
-    /// <summary>
     /// Sinh viên có hạng k (1 = GPA cao nhất). O(log n).
     /// Tại nút n, gọi r = Size(n.Right) (số khóa lớn hơn n trong cây con này):
     ///   - k ≤ r      : đáp án nằm bên phải.
@@ -142,16 +122,13 @@ public class OrderStatisticAvl
     {
         var result = new DynamicArray<Student>();
         // Làm tròn 2 chữ số để 3.0999999 được coi là 3.1, khớp với dữ liệu đã lưu.
-        Collect(_root, Student.RoundGpa(low), Student.RoundGpa(high), result);
+        Collect(_root, Student.RoundGpa(low), Student.RoundGpa(high), result); // Có validate [low,high] trong UI
         return result;
     }
 
-    /// <summary>Duyệt trung thứ tự (trái - nút - phải) => GPA tăng dần. O(n).</summary>
-    public DynamicArray<Student> InOrder() => FindRange(double.MinValue, double.MaxValue);
-
     /// <summary>
     /// Duyệt trung thứ tự NGƯỢC (phải - nút - trái) => GPA giảm dần, đúng thứ tự hạng
-    /// 1, 2, 3, ... (khớp GetRank). Không cần sắp lại. O(n).
+    /// 1, 2, 3, ... (khớp SelectKth). Không cần sắp lại. O(n).
     /// </summary>
     public DynamicArray<Student> InOrderDescending() => TopK(int.MaxValue);
 
@@ -171,6 +148,7 @@ public class OrderStatisticAvl
     public int Height => H(_root);
 
     /// <summary>Kiểm tra AVL + size + thứ tự BST (dùng cho test).</summary>
+    // Chỉ Tests gọi hàm này — giữ lại vì spec yêu cầu và là cách duy nhất để test kiểm tra cây cân bằng.
     public bool IsBalanced() => Check(_root, null, null) >= 0;
 
     // =========================================================================
@@ -242,11 +220,11 @@ public class OrderStatisticAvl
     private static Node Insert(Node? n, GpaKey key, Student s, ref bool added)
     {
         if (n == null) { added = true; return new Node(key, s); } // vị trí trống: tạo lá mới
-        int c = key.CompareTo(n.Key);
-        if (c < 0) n.Left = Insert(n.Left, key, s, ref added);
-        else if (c > 0) n.Right = Insert(n.Right, key, s, ref added);
+        int c = key.CompareTo(n.Key); // so sánh key input với key của node hiện tại
+        if (c < 0) n.Left = Insert(n.Left, key, s, ref added); // nếu key input nhỏ hơn thì tiếp tục đệ quy về trái
+        else if (c > 0) n.Right = Insert(n.Right, key, s, ref added); // nếu key input lớn hơn thì tiếp tục đệ quy về phải
         else return n; // khóa đã có: không chèn
-        return Rebalance(n);
+        return Rebalance(n); // Balance lại sau khi add node mới
     }
 
     // Xóa đệ quy. Ba trường hợp khi tìm thấy nút cần xóa:
@@ -268,12 +246,12 @@ public class OrderStatisticAvl
             if (n.Left == null) return n.Right;   // (1) hoặc (2)
             if (n.Right == null) return n.Left;   // (2)
             var min = n.Right;                    // (3) tìm successor
-            while (min.Left != null) min = min.Left;
-            n.Key = min.Key; n.Value = min.Value;
+            while (min.Left != null) min = min.Left; 
+            n.Key = min.Key; n.Value = min.Value; // chép successor lên nút bi xóa
             bool dummy = false;
             n.Right = Remove(n.Right, min.Key, ref dummy);
         }
-        return Rebalance(n);
+        return Rebalance(n); // balance lại sau khi xóa
     }
 
     // Đếm số khóa có GPA < g (hoặc ≤ g nếu inclusive) trong O(log n).

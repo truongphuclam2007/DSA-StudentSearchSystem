@@ -73,8 +73,6 @@ public class StudentHashTable
         return null;
     }
 
-    public bool Contains(string mssv) => Find(mssv) != null;
-
     /// <summary>Xóa sinh viên theo MSSV. Trả về false nếu không tồn tại.</summary>
     public bool Remove(string mssv)
     {
@@ -124,7 +122,4 @@ public class StudentHashTable
                 result[k++] = cur.Value;
         return result;
     }
-
-    /// <summary>Tất cả sinh viên (thứ tự không xác định). O(n + capacity).</summary>
-    public IEnumerable<Student> Items() => ToArray();
 }

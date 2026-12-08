@@ -77,7 +77,7 @@ public class HashTableTests
         while (n > cap * 0.75) cap *= 2;
         Assert.Equal(cap, t.Capacity);
         Assert.Equal(n, t.Count);
-        Assert.Equal(n, t.Items().Count());
+        Assert.Equal(n, t.ToArray().Length);
         for (int i = 0; i < n; i++) Assert.NotNull(t.Find($"DH250{i}"));
     }
 

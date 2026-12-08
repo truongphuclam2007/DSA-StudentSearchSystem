@@ -49,4 +49,24 @@ public static class Seed
         var rnd = new Random(seed);
         return Enumerable.Range(0, n).Select(i => new Student($"R{i:0000}", $"Name{rnd.Next(50)}", rnd.Next(17) * 0.25)).ToList();
     }
+
+    // Thay cho InOrder()/GetRank() đã xóa khỏi code chính (ứng dụng không dùng).
+    // Toàn bộ cây theo GPA tăng dần (trái - nút - phải).
+    public static DynamicArray<Student> Ascending(OrderStatisticAvl t) => t.FindRange(double.MinValue, double.MaxValue);
+
+    // Hạng của khóa = vị trí (đếm từ 1) trong danh sách GPA giảm dần; -1 nếu không có.
+    public static int Rank(OrderStatisticAvl t, GpaKey key)
+    {
+        int i = 0;
+        foreach (var s in t.InOrderDescending()) { i++; if (GpaKey.From(s).CompareTo(key) == 0) return i; }
+        return -1;
+    }
+
+    // Hạng theo GPA của MSSV trong service (ListAll("gpa") = thứ tự hạng); -1 nếu không có.
+    public static int Rank(StudentService svc, string mssv)
+    {
+        int i = 0;
+        foreach (var s in svc.ListAll("gpa")) { i++; if (s.Mssv == mssv.Trim()) return i; }
+        return -1;
+    }
 }

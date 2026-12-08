@@ -32,7 +32,7 @@ public class AvlTests
         var t = new OrderStatisticAvl();
         foreach (var s in all) Assert.True(t.Insert(s));
         Assert.True(t.IsBalanced());
-        Assert.Equal(all.OrderBy(GpaKey.From), t.InOrder());
+        Assert.Equal(all.OrderBy(GpaKey.From), Seed.Ascending(t));
     }
 
     // ---- GPA trùng ----
@@ -83,7 +83,7 @@ public class AvlTests
         foreach (var g in values) t.Insert(S(g));
         Assert.Equal(present, t.Remove(GpaKey.From(S(gpa))));
         Assert.True(t.IsBalanced());
-        Assert.Equal(values.Where(v => v != gpa).Order(), t.InOrder().Select(s => s.Gpa));
+        Assert.Equal(values.Where(v => v != gpa).Order(), Seed.Ascending(t).Select(s => s.Gpa));
     }
 
     [Theory]
@@ -103,7 +103,7 @@ public class AvlTests
             Assert.True(t.IsBalanced());
         }
         Assert.Equal(left.Count, t.Count);
-        Assert.Equal(left.OrderBy(GpaKey.From), t.InOrder());
+        Assert.Equal(left.OrderBy(GpaKey.From), Seed.Ascending(t));
     }
 
     // ---- FindExact trên dữ liệu mẫu ----
@@ -147,7 +147,7 @@ public class AvlTests
         Assert.Equal(expected, t.FindRange(a, b).Count);
     }
 
-    // ---- GetRank / SelectKth ----
+    // ---- Hạng / SelectKth ----
     [Theory]
     [InlineData("DH250013", 4.00, 1)] [InlineData("DH250006", 3.92, 2)] [InlineData("DH250002", 3.80, 3)]
     [InlineData("DH250004", 3.45, 7)] [InlineData("DH250001", 3.45, 8)] [InlineData("DH250018", 3.10, 10)]
@@ -156,7 +156,7 @@ public class AvlTests
     public void RankAndSelectOnSeed(string id, double gpa, int rank)
     {
         var t = Seed.Avl();
-        Assert.Equal(rank, t.GetRank(new GpaKey(gpa, id)));
+        Assert.Equal(rank, Seed.Rank(t, new GpaKey(gpa, id)));
         Assert.Equal(id, t.SelectKth(rank).Mssv);
     }
 
@@ -172,9 +172,9 @@ public class AvlTests
         for (int k = 1; k <= desc.Count; k++)
         {
             Assert.Same(desc[k - 1], t.SelectKth(k));
-            Assert.Equal(k, t.GetRank(GpaKey.From(desc[k - 1])));
+            Assert.Equal(k, Seed.Rank(t, GpaKey.From(desc[k - 1])));
         }
-        Assert.Equal(-1, t.GetRank(new GpaKey(9.99, "none")));
+        Assert.Equal(-1, Seed.Rank(t, new GpaKey(9.99, "none")));
     }
 
     [Theory]

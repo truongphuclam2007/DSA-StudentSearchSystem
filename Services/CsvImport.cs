@@ -40,12 +40,7 @@ public enum ImportMode
 /// <param name="Incoming">Các sinh viên hợp lệ trong file (không trùng MSSV).</param>
 /// <param name="Skipped">Lý do bỏ qua từng dòng lỗi, kèm số dòng trong file.</param>
 /// <param name="HasMajor">File có cột lớp/ngành không (không có thì giữ lớp/ngành cũ).</param>
-public record CsvParseResult(StudentService Incoming, DynamicArray<string> Skipped, bool HasMajor = false)
-{
-    /// <summary>Cho phép viết <c>var (incoming, skipped) = CsvImport.Parse(...)</c>.</summary>
-    public void Deconstruct(out StudentService incoming, out DynamicArray<string> skipped) =>
-        (incoming, skipped) = (Incoming, Skipped);
-}
+public record CsvParseResult(StudentService Incoming, DynamicArray<string> Skipped, bool HasMajor = false);
 
 /// <summary>Kết quả sau khi áp vào danh sách (bước 2).</summary>
 /// <param name="Service">Danh sách sau khi nhập (Merge: chính đối tượng cũ; Replace: đối tượng mới).</param>

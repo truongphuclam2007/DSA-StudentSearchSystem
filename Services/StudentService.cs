@@ -147,9 +147,6 @@ public class StudentService
     /// <summary>Gợi ý tên theo tiền tố (có dấu hay không dấu, không phân biệt hoa thường).</summary>
     public Student[] SuggestNames(string prefix, int limit = 10) => _byName.SearchByPrefix(prefix, limit);
 
-    /// <summary>Hạng theo GPA (1 = cao nhất), -1 nếu không có. O(log n).</summary>
-    public int GetRank(string mssv) => FindById(mssv) is { } s ? _byGpa.GetRank(GpaKey.From(s)) : -1;
-
     /// <summary>
     /// Danh sách tất cả, sortBy = "id" | "name" | "gpa".
     ///   id   : MSSV tăng dần.

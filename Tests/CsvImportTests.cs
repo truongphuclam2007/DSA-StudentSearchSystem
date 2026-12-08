@@ -35,7 +35,7 @@ public class CsvImportTests
     [InlineData("  A , An ,3.5\nB,  Bình  ,2")]                               // khoảng trắng thừa
     public void ParsesCommonFormats(string csv)
     {
-        var (incoming, skipped) = CsvImport.Parse(csv);
+        var (incoming, skipped, _) = CsvImport.Parse(csv);
         Assert.Empty(skipped);
         Assert.Equal([("A", "An", 3.5), ("B", "Bình", 2.0)], Data(incoming));
     }
@@ -43,7 +43,7 @@ public class CsvImportTests
     [Fact]
     public void QuotedFieldsKeepSeparatorsAndQuotes()
     {
-        var (incoming, skipped) = CsvImport.Parse("A,\"Nguyễn, \"\"Tí\"\" Văn\",3\nB,\"Hai\ndòng\",2");
+        var (incoming, skipped, _) = CsvImport.Parse("A,\"Nguyễn, \"\"Tí\"\" Văn\",3\nB,\"Hai\ndòng\",2");
         Assert.Empty(skipped);
         Assert.Equal("Nguyễn, \"Tí\" Văn", incoming.FindById("A")!.HoTen);
         Assert.Equal("Hai dòng", incoming.FindById("B")!.HoTen); // xuống dòng trong tên bị gộp thành khoảng trắng
@@ -66,7 +66,7 @@ public class CsvImportTests
             "A,Trùng,2",      // 10 trùng MSSV trong file
             "H,\"Hà\nNội\",1",// 11-12 ô nhiều dòng: ok
             "I,Ích,-1");      // 13 GPA < 0
-        var (incoming, skipped) = CsvImport.Parse(csv);
+        var (incoming, skipped, _) = CsvImport.Parse(csv);
         Assert.Equal(["A", "H"], incoming.ListAll().Select(s => s.Mssv));
         Assert.Equal(["3", "4", "5", "6", "7", "8", "10", "13"],
             skipped.Select(m => m.Split(':')[0].Replace("Dòng ", "")));
@@ -87,7 +87,7 @@ public class CsvImportTests
     [InlineData("mssv,hoTen,gpa\n,,\n")]
     public void EmptyFilesGiveNoRows(string csv)
     {
-        var (incoming, skipped) = CsvImport.Parse(csv);
+        var (incoming, skipped, _) = CsvImport.Parse(csv);
         Assert.Equal(0, incoming.Count);
         Assert.Empty(skipped);
     }
