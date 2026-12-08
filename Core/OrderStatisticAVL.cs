@@ -68,11 +68,11 @@ public class OrderStatisticAvl
     public int Count => Size(_root);
 
     /// <summary>Thêm sinh viên theo GPA hiện tại; false nếu khóa đã tồn tại. O(log n).</summary>
-    public bool Insert(Student s)
+    public bool Insert(Student s) // hàm Insert() puplic cho client
     {
         bool added = false;
         // Hàm đệ quy trả về gốc MỚI của cây con (có thể đổi sau khi xoay).
-        _root = Insert(_root, GpaKey.From(s), s, ref added);
+        _root = Insert(_root, GpaKey.From(s), s, ref added); // Gọi hàm Insert() private bên dưới
         return added;
     }
 
@@ -122,7 +122,7 @@ public class OrderStatisticAvl
     {
         var result = new DynamicArray<Student>();
         // Làm tròn 2 chữ số để 3.0999999 được coi là 3.1, khớp với dữ liệu đã lưu.
-        Collect(_root, Student.RoundGpa(low), Student.RoundGpa(high), result);
+        Collect(_root, Student.RoundGpa(low), Student.RoundGpa(high), result); // Có validate [low,high] trong UI
         return result;
     }
 
@@ -148,6 +148,7 @@ public class OrderStatisticAvl
     public int Height => H(_root);
 
     /// <summary>Kiểm tra AVL + size + thứ tự BST (dùng cho test).</summary>
+    // Chỉ Tests gọi hàm này — giữ lại vì spec yêu cầu và là cách duy nhất để test kiểm tra cây cân bằng.
     public bool IsBalanced() => Check(_root, null, null) >= 0;
 
     // =========================================================================
@@ -219,11 +220,11 @@ public class OrderStatisticAvl
     private static Node Insert(Node? n, GpaKey key, Student s, ref bool added)
     {
         if (n == null) { added = true; return new Node(key, s); } // vị trí trống: tạo lá mới
-        int c = key.CompareTo(n.Key);
-        if (c < 0) n.Left = Insert(n.Left, key, s, ref added);
-        else if (c > 0) n.Right = Insert(n.Right, key, s, ref added);
+        int c = key.CompareTo(n.Key); // so sánh key input với key của node hiện tại
+        if (c < 0) n.Left = Insert(n.Left, key, s, ref added); // nếu key input nhỏ hơn thì tiếp tục đệ quy về trái
+        else if (c > 0) n.Right = Insert(n.Right, key, s, ref added); // nếu key input lớn hơn thì tiếp tục đệ quy về phải
         else return n; // khóa đã có: không chèn
-        return Rebalance(n);
+        return Rebalance(n); // Balance lại sau khi add node mới
     }
 
     // Xóa đệ quy. Ba trường hợp khi tìm thấy nút cần xóa:
@@ -245,25 +246,29 @@ public class OrderStatisticAvl
             if (n.Left == null) return n.Right;   // (1) hoặc (2)
             if (n.Right == null) return n.Left;   // (2)
             var min = n.Right;                    // (3) tìm successor
-            while (min.Left != null) min = min.Left;
-            n.Key = min.Key; n.Value = min.Value;
+            while (min.Left != null) min = min.Left; 
+            n.Key = min.Key; n.Value = min.Value; // chép successor lên nút bi xóa
             bool dummy = false;
             n.Right = Remove(n.Right, min.Key, ref dummy);
         }
-        return Rebalance(n);
+        return Rebalance(n); // balance lại sau khi xóa
     }
 
     // Đếm số khóa có GPA < g (hoặc ≤ g nếu inclusive) trong O(log n).
-    // Mỗi khi rẽ PHẢI tại n: n và cả cây con trái của n đều thỏa điều kiện
-    // => cộng Size(n.Left) + 1 một lần, không cần duyệt từng nút.
-    private int CountLess(double g, bool inclusive)
+    /* Giải thích logic hàm này:
+    Nếu node n thoải đk GPA, nó và các node bên trái nó đều sẽ thoả nên ta cộng Size(n.Left) + 1 để không phải duyệt từng node 
+    Sau đó nó đi về phía phải để tìm những node thoả điều kiện còn lại bên phải
+    */
+    private int CountLess(double g, bool inclusive) // hàm được dùng cho việc đếm số sv bằng GPA, vd tính số sv có GPA từ 3.0 đến 3.5 thì CountLess(3.5, true) - CountLess(3.0, false)
+    // Thế tại sao không dùng Collect() rồi count danh sách ấy?
+    // Vì lúc ấy để tính tổng số sv thuộc khoảng GPA sẽ phải đi qua 1 array tức là O(k) với k là số sv trong khoảng GPA đó, trong khi CountLess() chỉ cần O(log n) 2 lần.
     {
         g = Student.RoundGpa(g);
         int count = 0;
         for (var n = _root; n != null;)
         {
             bool goRight = inclusive ? n.Key.Gpa <= g : n.Key.Gpa < g;
-            if (goRight) { count += Size(n.Left) + 1; n = n.Right; }
+            if (goRight) { count += Size(n.Left) + 1; n = n.Right; } // => cộng Size(n.Left) + 1 một lần, không cần duyệt từng nút.
             else n = n.Left;
         }
         return count;
@@ -282,12 +287,12 @@ public class OrderStatisticAvl
     }
 
     // Duyệt ngược (phải - nút - trái), dừng ngay khi đã đủ k phần tử.
-    private static void CollectDescending(Node? n, int k, DynamicArray<Student> result)
+    private static void CollectDescending(Node? n, int k, DynamicArray<Student> result) // dùng cho k sinh viên có GPA cao nhất
     {
-        if (n == null || result.Count >= k) return;
-        CollectDescending(n.Right, k, result);
-        if (result.Count < k) result.Add(n.Value);
-        CollectDescending(n.Left, k, result);
+        if (n == null || result.Count >= k) return; // hết nhánh HOẶC đã đủ k → dừng, bỏ qua cả cây con này
+        CollectDescending(n.Right, k, result);      // bên PHẢI trước: GPA lớn hơn nút → ra trước
+        if (result.Count < k) result.Add(n.Value);  // kiểm tra lại: nhánh phải có thể vừa lấp đủ k
+        CollectDescending(n.Left, k, result);       // cuối cùng bên TRÁI: GPA nhỏ hơn nút
     }
 
     // Kiểm tra toàn bộ bất biến của cây (chỉ dùng cho test):
