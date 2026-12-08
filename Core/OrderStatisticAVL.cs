@@ -68,11 +68,11 @@ public class OrderStatisticAvl
     public int Count => Size(_root);
 
     /// <summary>Thêm sinh viên theo GPA hiện tại; false nếu khóa đã tồn tại. O(log n).</summary>
-    public bool Insert(Student s)
+    public bool Insert(Student s) // hàm Insert() puplic cho client
     {
         bool added = false;
         // Hàm đệ quy trả về gốc MỚI của cây con (có thể đổi sau khi xoay).
-        _root = Insert(_root, GpaKey.From(s), s, ref added);
+        _root = Insert(_root, GpaKey.From(s), s, ref added); // Gọi hàm Insert() private bên dưới
         return added;
     }
 
@@ -255,16 +255,20 @@ public class OrderStatisticAvl
     }
 
     // Đếm số khóa có GPA < g (hoặc ≤ g nếu inclusive) trong O(log n).
-    // Mỗi khi rẽ PHẢI tại n: n và cả cây con trái của n đều thỏa điều kiện
-    // => cộng Size(n.Left) + 1 một lần, không cần duyệt từng nút.
-    private int CountLess(double g, bool inclusive)
+    /* Giải thích logic hàm này:
+    Nếu node n thoải đk GPA, nó và các node bên trái nó đều sẽ thoả nên ta cộng Size(n.Left) + 1 để không phải duyệt từng node 
+    Sau đó nó đi về phía phải để tìm những node thoả điều kiện còn lại bên phải
+    */
+    private int CountLess(double g, bool inclusive) // hàm được dùng cho việc đếm số sv bằng GPA, vd tính số sv có GPA từ 3.0 đến 3.5 thì CountLess(3.5, true) - CountLess(3.0, false)
+    // Thế tại sao không dùng Collect() rồi count danh sách ấy?
+    // Vì lúc ấy để tính tổng số sv thuộc khoảng GPA sẽ phải đi qua 1 array tức là O(k) với k là số sv trong khoảng GPA đó, trong khi CountLess() chỉ cần O(log n) 2 lần.
     {
         g = Student.RoundGpa(g);
         int count = 0;
         for (var n = _root; n != null;)
         {
             bool goRight = inclusive ? n.Key.Gpa <= g : n.Key.Gpa < g;
-            if (goRight) { count += Size(n.Left) + 1; n = n.Right; }
+            if (goRight) { count += Size(n.Left) + 1; n = n.Right; } // => cộng Size(n.Left) + 1 một lần, không cần duyệt từng nút.
             else n = n.Left;
         }
         return count;
@@ -283,12 +287,12 @@ public class OrderStatisticAvl
     }
 
     // Duyệt ngược (phải - nút - trái), dừng ngay khi đã đủ k phần tử.
-    private static void CollectDescending(Node? n, int k, DynamicArray<Student> result)
+    private static void CollectDescending(Node? n, int k, DynamicArray<Student> result) // dùng cho k sinh viên có GPA cao nhất
     {
-        if (n == null || result.Count >= k) return;
-        CollectDescending(n.Right, k, result);
-        if (result.Count < k) result.Add(n.Value);
-        CollectDescending(n.Left, k, result);
+        if (n == null || result.Count >= k) return; // hết nhánh HOẶC đã đủ k → dừng, bỏ qua cả cây con này
+        CollectDescending(n.Right, k, result);      // bên PHẢI trước: GPA lớn hơn nút → ra trước
+        if (result.Count < k) result.Add(n.Value);  // kiểm tra lại: nhánh phải có thể vừa lấp đủ k
+        CollectDescending(n.Left, k, result);       // cuối cùng bên TRÁI: GPA nhỏ hơn nút
     }
 
     // Kiểm tra toàn bộ bất biến của cây (chỉ dùng cho test):
