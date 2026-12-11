@@ -167,6 +167,21 @@ public class ServiceTests
         Assert.Equal(expectedName, Seed.Service().FindById(id)?.HoTen);
     }
 
+    [Fact]
+    public void NullIdsAreHandledWithoutNullReferenceException()
+    {
+        var service = new StudentService();
+        Assert.Null(service.FindById(null));
+
+        var updateError = Assert.Throws<ArgumentException>(() => service.Update(null));
+        Assert.StartsWith("MSSV không được để trống.", updateError.Message);
+        Assert.Equal("sid", updateError.ParamName);
+
+        var deleteError = Assert.Throws<ArgumentException>(() => service.Delete(null));
+        Assert.StartsWith("MSSV không được để trống.", deleteError.Message);
+        Assert.Equal("sid", deleteError.ParamName);
+    }
+
     // ---- FindByGpa: đúng / khoảng (NaN = không truyền) ----
     [Theory]
     [InlineData(double.NaN, double.NaN, 20)] [InlineData(3.0, double.NaN, 11)] [InlineData(double.NaN, 2.0, 3)]
