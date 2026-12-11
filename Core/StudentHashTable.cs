@@ -6,13 +6,15 @@ namespace StudentIndex.Core;
 /// Primary Index theo MSSV.
 /// - Polynomial Rolling Hash: h = (h * P + c) mod Capacity
 /// - Separate Chaining: mỗi bucket là một danh sách liên kết đơn
-/// - Auto Rehashing: khi Count / Capacity > 0.75 thì nhân đôi mảng và băm lại
+/// - Auto Rehashing: khi Count / Capacity > 0.75 thì tăng tới kích thước nguyên tố tiếp theo
 /// </summary>
 public class StudentHashTable
 {
-    private const int DefaultCapacity = 16;
+    private const int DefaultCapacity = 17;
     private const double MaxLoadFactor = 0.75;
     private const ulong P = 31;               // cơ số của rolling hash
+    private static readonly int[] PrimeCapacities =
+        [17, 37, 79, 163, 331, 673, 1361, 2729, 5471, 10949, 21911, 43853, 87719, 175447, 350899, 701819, 1403641];
 
     // Nút của danh sách liên kết đơn trong mỗi bucket
     private sealed class Node
@@ -32,7 +34,7 @@ public class StudentHashTable
     public StudentHashTable(int initialCapacity = DefaultCapacity)
     {
         if (initialCapacity < 1) initialCapacity = DefaultCapacity;
-        Capacity = initialCapacity;
+        Capacity = GetPrimeAtLeast(initialCapacity);
         _buckets = new Node?[Capacity];
     }
 
@@ -59,7 +61,7 @@ public class StudentHashTable
         _buckets[idx] = new Node(s, _buckets[idx]);   // chèn đầu danh sách: O(1)
         Count++;
 
-        if (LoadFactor > MaxLoadFactor) Rehash(Capacity * 2);
+        if (LoadFactor > MaxLoadFactor) Rehash(NextCapacity(Capacity));
         return true;
     }
 
@@ -92,7 +94,32 @@ public class StudentHashTable
         return false;
     }
 
-    /// <summary>Nhân đôi mảng bucket và băm lại toàn bộ phần tử (tái sử dụng các Node cũ).</summary>
+    private static int GetPrimeAtLeast(int minimum)
+    {
+        foreach (int prime in PrimeCapacities)
+            if (prime >= minimum) return prime;
+        return FindPrimeAtLeast(minimum);
+    }
+
+    private static int NextCapacity(int capacity) => GetPrimeAtLeast(checked(capacity * 2));
+
+    private static int FindPrimeAtLeast(int minimum)
+    {
+        int candidate = minimum <= 2 ? 2 : (minimum % 2 == 0 ? minimum + 1 : minimum);
+        while (!IsPrime(candidate)) candidate = checked(candidate + 2);
+        return candidate;
+    }
+
+    private static bool IsPrime(int value)
+    {
+        if (value < 2) return false;
+        if (value % 2 == 0) return value == 2;
+        for (int divisor = 3; divisor <= value / divisor; divisor += 2)
+            if (value % divisor == 0) return false;
+        return true;
+    }
+
+    /// <summary>Tăng kích thước bucket và băm lại toàn bộ phần tử (tái sử dụng các Node cũ).</summary>
     private void Rehash(int newCapacity)
     {
         var newBuckets = new Node?[newCapacity];

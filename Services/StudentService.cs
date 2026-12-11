@@ -81,12 +81,12 @@ public class StudentService
     /// Nếu truyền <paramref name="expectedName"/> (không rỗng) mà khác tên thật của MSSV đó
     /// thì ném ArgumentException và KHÔNG xóa — tránh xóa nhầm người. O(log n + L).
     /// </summary>
-    public Student Delete(string sid, string? expectedName = null)
+    public Student Delete(string? sid, string? expectedName = null)
     {
         lock (_sync) return DeleteLocked(sid, expectedName);
     }
 
-    private Student DeleteLocked(string sid, string? expectedName)
+    private Student DeleteLocked(string? sid, string? expectedName)
     {
         var s = Require(sid);
         if (!string.IsNullOrWhiteSpace(expectedName) && !NameMatches(s, expectedName))
@@ -113,12 +113,12 @@ public class StudentService
     /// Sửa tên và/hoặc GPA (MSSV không đổi). Kiểm tra hợp lệ trước khi chạm chỉ mục.
     /// Truyền null cho trường không muốn đổi.
     /// </summary>
-    public Student Update(string sid, string? hoTen = null, double? gpa = null)
+    public Student Update(string? sid, string? hoTen = null, double? gpa = null)
     {
         lock (_sync) return UpdateLocked(sid, hoTen, gpa);
     }
 
-    private Student UpdateLocked(string sid, string? hoTen, double? gpa)
+    private Student UpdateLocked(string? sid, string? hoTen, double? gpa)
     {
         var s = Require(sid);
         // Kiểm tra + chuẩn hóa giá trị MỚI trước. Sai thì ném lỗi, chưa có gì bị sửa.
@@ -149,8 +149,9 @@ public class StudentService
     }
 
     /// <summary>Tìm theo MSSV, O(1) trung bình — chỉ dùng bảng băm.</summary>
-    public Student? FindById(string sid)
+    public Student? FindById(string? sid)
     {
+        if (string.IsNullOrWhiteSpace(sid)) return null;
         lock (_sync) return _byId.Find(sid.Trim());
     }
 
@@ -356,6 +357,10 @@ public class StudentService
     internal NameTrie NameIndex => _byName;
 
     // Lấy sinh viên hoặc ném KeyNotFoundException.
-    private Student Require(string sid) =>
-        _byId.Find(sid.Trim()) ?? throw new KeyNotFoundException($"Không tìm thấy MSSV {sid}.");
+    private Student Require(string? sid)
+    {
+        if (string.IsNullOrWhiteSpace(sid))
+            throw new ArgumentException("MSSV không được để trống.", nameof(sid));
+        return _byId.Find(sid.Trim()) ?? throw new KeyNotFoundException($"Không tìm thấy MSSV {sid}.");
+    }
 }

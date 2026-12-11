@@ -65,7 +65,7 @@ public class HashTableTests
         Assert.Equal(20, t.Count);
     }
 
-    // ---- Resize: capacity gấp đôi khi load > 0.75, không mất phần tử ----
+    // ---- Resize: tăng tới capacity nguyên tố kế tiếp khi load > 0.75 ----
     [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(12)] [InlineData(13)] [InlineData(24)]
     [InlineData(25)] [InlineData(48)] [InlineData(49)] [InlineData(100)] [InlineData(1000)]
@@ -73,8 +73,10 @@ public class HashTableTests
     {
         var t = new StudentHashTable();
         for (int i = 0; i < n; i++) t.Add(new Student($"DH250{i}", "X", 2));
-        int cap = 16;
-        while (n > cap * 0.75) cap *= 2;
+        int[] primeCapacities = [17, 37, 79, 163, 331, 673, 1361, 2729];
+        int cap = primeCapacities[0];
+        int nextCapacity = 1;
+        while (n > cap * 0.75) cap = primeCapacities[nextCapacity++];
         Assert.Equal(cap, t.Capacity);
         Assert.Equal(n, t.Count);
         Assert.Equal(n, t.ToArray().Length);
@@ -89,7 +91,7 @@ public class HashTableTests
     {
         string a = $"K{i}";
         string b = Enumerable.Range(0, 10000).Select(j => $"X{j}")
-            .First(k => StudentHashTable.Hash(k, 16) == StudentHashTable.Hash(a, 16));
+            .First(k => StudentHashTable.Hash(k, 17) == StudentHashTable.Hash(a, 17));
         var t = new StudentHashTable();
         t.Add(new Student(a, "A", 1));
         t.Add(new Student(b, "B", 2));
