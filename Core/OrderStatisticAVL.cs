@@ -249,7 +249,7 @@ public class OrderStatisticAvl
             while (min.Left != null) min = min.Left; 
             n.Key = min.Key; n.Value = min.Value; // chép successor lên nút bi xóa
             bool dummy = false;
-            n.Right = Remove(n.Right, min.Key, ref dummy);
+            n.Right = Remove(n.Right, min.Key, ref dummy); // xóa successor (rơi vào (1) hoặc (2))
         }
         return Rebalance(n); // balance lại sau khi xóa
     }

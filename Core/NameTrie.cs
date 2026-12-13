@@ -34,7 +34,7 @@ namespace StudentIndex.Core;
 public class NameTrie
 {
     // Một sinh viên trong ngăn, kèm khóa sắp xếp tính sẵn (dùng chung cho mọi khóa của người đó)
-    private sealed class Entry(Student student, VietnameseText.Key nameKey)
+    private sealed class Entry(Student student, VietnameseText.Key nameKey) // Lưu sẵn khoá tiêngs việt để so sánh các lần sau thay vì phải tính lại khoá
     {
         public readonly Student Student = student;
         public readonly VietnameseText.Key NameKey = nameKey;
@@ -43,8 +43,8 @@ public class NameTrie
     // Thứ tự trong ngăn: họ tên theo bảng chữ cái tiếng Việt, rồi MSSV (như trước đây)
     private static int CompareEntries(Entry a, Entry b)
     {
-        int c = VietnameseText.CompareKeys(a.NameKey, b.NameKey);
-        return c != 0 ? c : string.CompareOrdinal(a.Student.Sid, b.Student.Sid);
+        int c = VietnameseText.CompareKeys(a.NameKey, b.NameKey); // So sánh tên tiếng Việt (đã chuẩn hóa) của hai sinh viên a và b, trả về c < 0 nếu a<b, c == 0 nếu a==b, c > 0 nếu a>b
+        return c != 0 ? c : string.CompareOrdinal(a.Student.Sid, b.Student.Sid); // Nếu c!=0 tức là tên khác nhau, sử dụng kết quả so sánh tên. Nếu c==0, tức là tên giống nhau, sử dụng MSSV để phân xử cuối cùng
     }
 
     /// <summary>
@@ -54,29 +54,30 @@ public class NameTrie
     private sealed class Bucket
     {
         private Entry[] _items = new Entry[2];
-        private bool _sorted = true;
+        private bool _sorted = true; // Biến này cho biết các Entry hiện tại đã được sắp xếp đúng thứ tự hay chưa.
         public int Count { get; private set; }
 
         public void Add(Entry e)
         {
             if (Count == _items.Length)
             {
-                var bigger = new Entry[_items.Length * 2];
-                for (int i = 0; i < Count; i++) bigger[i] = _items[i];
-                _items = bigger;
+                var bigger = new Entry[_items.Length * 2]; // Nếu mảng đầy thì tạo mảng mới kích thước gấp 2
+                for (int i = 0; i < Count; i++) bigger[i] = _items[i]; // Copy các phần tử từ mảng cũ sang mảng mới
+                _items = bigger; // Đưa biến _items trỏ tới mảng mới
             }
             // Thêm vào cuối mà vẫn đúng thứ tự (vd. nạp dữ liệu đã sắp) thì khỏi phải sắp lại.
+            // Lưu ý: Code chỉ cần so sánh phần tử mới với phần tử cuối cùng vì mảng trước đó đã được sắp xếp. Nếu phần tử mới không đứng sau phần tử cuối, chắc chắn mảng không còn được sắp xếp.//
             if (_sorted && Count > 0 && CompareEntries(_items[Count - 1], e) > 0) _sorted = false;
-            _items[Count++] = e;
+            _items[Count++] = e; // Tương đương với _items[Count] = e; Count++; Thêm phần tử e vào cuối mảng và tăng Count lên 1
         }
 
         /// <summary>Xóa đúng object (so sánh tham chiếu), dồn các phần tử sau lên nên vẫn giữ thứ tự. O(k).</summary>
         public bool Remove(Student s)
         {
             int i = 0;
-            while (i < Count && !ReferenceEquals(_items[i].Student, s)) i++;
-            if (i == Count) return false;
-            for (; i < Count - 1; i++) _items[i] = _items[i + 1];
+            while (i < Count && !ReferenceEquals(_items[i].Student, s)) i++; // Duyệt qua mảng để tìm SV cần xoá
+            if (i == Count) return false; // Nếu không tìm thấy thì trả về False
+            for (; i < Count - 1; i++) _items[i] = _items[i + 1]; // Dồn phần tử phía sau lên
             _items[--Count] = null!;
             return true;
         }
@@ -87,13 +88,13 @@ public class NameTrie
         /// </summary>
         public Entry[] Sorted()
         {
-            if (_sorted) return _items;
-            lock (this)
+            if (_sorted) return _items; // Nếu đã được sort sẵn thì trả về luôn
+            lock (this) // Nếu chưa được sort thì lock để tránh nhiều thread cùng sort một lúc
             {
-                if (!_sorted)
+                if (!_sorted) // check lại vì có khi thread khác đã sort xong trong khi thread này đang chờ lock
                 {
-                    var a = new Entry[Count];
-                    for (int i = 0; i < Count; i++) a[i] = _items[i];
+                    var a = new Entry[Count]; // Tạo mảng mới
+                    for (int i = 0; i < Count; i++) a[i] = _items[i]; // Copy các phần tử từ mảng cũ sang mảng mới
                     MergeSort.Sort(a, CompareEntries);
                     _items = a;        // gán mảng mới rồi mới bật cờ: người đọc khác không thấy mảng sắp dở
                     _sorted = true;
@@ -115,8 +116,8 @@ public class NameTrie
         public TrieNode? GetChild(char c)
         {
             // Danh sách con đã sắp tăng dần -> gặp ký tự lớn hơn c thì dừng sớm
-            for (TrieNode? x = FirstChild; x != null && x.Ch <= c; x = x.NextSibling)
-                if (x.Ch == c) return x;
+            for (TrieNode? x = FirstChild; x != null && x.Ch <= c; x = x.NextSibling) // x.Ch <= c cho biết nếu như đã qua các con nhỏ hơn giá trị cần tìm mà chưa thấy giá trị cần tìm thì return null, không cần duyệt hết danh sách
+                if (x.Ch == c) return x; // trả về nếu tìm thấy
             return null;
         }
 
@@ -124,8 +125,8 @@ public class NameTrie
         public TrieNode GetOrAddChild(char c)
         {
             TrieNode? prev = null, cur = FirstChild;
-            while (cur != null && cur.Ch < c) { prev = cur; cur = cur.NextSibling; }
-            if (cur != null && cur.Ch == c) return cur;
+            while (cur != null && cur.Ch < c) { prev = cur; cur = cur.NextSibling; } // Duyệt qua linkedlist để tìm vị trí chèn
+            if (cur != null && cur.Ch == c) return cur; // Nếu node đã tồn tại thì return không cần thêm mới
 
             var node = new TrieNode(c) { NextSibling = cur };
             if (prev == null) FirstChild = node; else prev.NextSibling = node;
@@ -196,7 +197,8 @@ public class NameTrie
         {
             TrieNode node = _root;
             for (int i = 0; i < key.Length; i++) node = node.GetOrAddChild(key[i]);
-            (node.Students ??= new Bucket()).Add(entry);              // O(1), sắp lười
+            (node.Students ??= new Bucket()).Add(entry);  // O(1), sắp lười
+            // Nếu node.Students == null thì tạo mới Bucket, nếu != null thì dùng luôn Bucket hiện có. Sau đó gọi Add để thêm entry vào Bucket.
         }
         Count++;
     }
@@ -221,14 +223,15 @@ public class NameTrie
         path[0] = _root;
         for (int i = 0; i < key.Length; i++)
         {
-            TrieNode? next = path[i].GetChild(key[i]);
+            TrieNode? next = path[i].GetChild(key[i]); // Tìm con của tầng i, lưu vô next
             if (next == null) return false;
-            path[i + 1] = next;
+            path[i + 1] = next; // lưu next vào path[i+1] vì path[0] là gốc, path[1] là tầng 1, path[2] là tầng 2...
         }
 
         TrieNode end = path[key.Length];
         if (end.Students == null || !end.Students.Remove(s)) return false;
-        if (end.Students.Count == 0) end.Students = null;
+        //  ^ nút này không có ngăn     ^ có ngăn nhưng không có s trong đó → false
+        if (end.Students.Count == 0) end.Students = null; // Nếu bucket ko chứa SV nào thì vứt
 
         // Nút không còn sinh viên lẫn con -> cắt khỏi cha; gặp nút còn dùng thì dừng
         for (int i = key.Length; i > 0 && path[i].IsDead; i--)
