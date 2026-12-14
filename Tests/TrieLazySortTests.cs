@@ -9,10 +9,20 @@ public class TrieLazySortTests
     private static readonly string[] Given = ["An", "Anh", "Ánh", "Bình", "Hà", "Hạ", "Lan", "Lân"];
     private static readonly string[] Family = ["Nguyễn", "Trần", "Lê", "Đỗ", "Vũ"];
 
-    // Thứ tự mong đợi trong một ngăn: họ tên tiếng Việt, rồi MSSV.
+    // Khóa của người tên "Họ Văn X" mà tìm "van" sẽ đi qua: hậu tố "van x" (không dấu).
+    private static string SuffixKey(Student s)
+    {
+        string full = VietnameseText.Fold(s.HoTen);
+        return full[(full.IndexOf(' ') + 1)..];
+    }
+
+    // Thứ tự mong đợi: DFS duyệt các ngăn "van an", "van anh", "van binh"... theo thứ tự chữ cái của khóa;
+    // trong một ngăn thì theo họ tên tiếng Việt, rồi MSSV.
     private static int Expected(Student a, Student b)
     {
-        int c = VietnameseText.Compare(a.HoTen, b.HoTen);
+        int c = string.CompareOrdinal(SuffixKey(a), SuffixKey(b));
+        if (c != 0) return c;
+        c = VietnameseText.Compare(a.HoTen, b.HoTen);
         return c != 0 ? c : string.CompareOrdinal(a.Sid, b.Sid);
     }
 
@@ -28,7 +38,7 @@ public class TrieLazySortTests
             int op = rnd.Next(10);
             if (op < 6 || live.Count == 0)
             {
-                // Mọi người đều có từ cuối "Văn X" => ngăn "van" chứa tất cả, thêm theo thứ tự ngẫu nhiên.
+                // Mọi người đều có tên "Họ Văn X" => chia vào các ngăn "van x", thêm theo thứ tự ngẫu nhiên.
                 var s = new Student($"DH25{rnd.Next(100000):00000}{step}", $"{Family[rnd.Next(5)]} Văn {Given[rnd.Next(8)]}", 2);
                 trie.Insert(s);
                 live.Add(s);

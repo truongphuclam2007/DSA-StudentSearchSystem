@@ -14,6 +14,12 @@ public class TrieTests
     [InlineData("mai", "DH250012,DH250017")]
     [InlineData("vy", "DH250020")]
     [InlineData("lâm thảo", "DH250020")]
+    [InlineData("văn", "DH250001,DH250011")]       // tên đệm
+    [InlineData("văn an", "DH250001")]             // cụm đệm + tên
+    [InlineData("thị ngọc", "DH250013")]           // cụm ở giữa tên
+    [InlineData("ngọc anh", "DH250013")]
+    [InlineData("hoàng anh", "DH250003")]
+    [InlineData("nguyễn an", "")]                  // bỏ qua từ ở giữa: không phải tiền tố của khóa nào
     [InlineData("zzz", "")]
     [InlineData("nguyễn văn an x", "")]
     public void PrefixOnSeed(string prefix, string expectedCsv)
