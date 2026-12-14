@@ -6,7 +6,7 @@ Quản lý sinh viên (MSSV, họ tên, GPA) bằng 3 cấu trúc dữ liệu **
 |---|---|---|
 | MSSV | Bảng băm: hash đa thức cơ số 31, separate chaining bằng danh sách liên kết đơn, rehash ×2 khi load > 0.75 | `Core/StudentHashTable.cs` |
 | GPA | Cây AVL thống kê thứ tự, khóa (GPA, MSSV) | `Core/OrderStatisticAVL.cs` |
-| Tên | Trie không dấu, không phân biệt hoa thường, chỉ mục cả từng từ; con của nút là danh sách liên kết đã sắp | `Core/NameTrie.cs` |
+| Tên | Trie không dấu, không phân biệt hoa thường, chỉ mục cả mọi hậu tố bắt đầu từ một từ sau họ ("Nguyễn Văn An" → `nguyen van an`, `van an`, `an`) nên gõ tên, tên đệm hay cụm "đệm + tên" đều ra; con của nút là danh sách liên kết đã sắp | `Core/NameTrie.cs` |
 
 CTDL / thuật toán hỗ trợ, cũng tự cài:
 

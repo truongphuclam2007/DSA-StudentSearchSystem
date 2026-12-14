@@ -6,8 +6,9 @@
 // - Khóa đã được chuẩn hóa KHÔNG DẤU (VietnameseText.Fold): "Nguyễn Đức" -> "nguyen duc",
 //   nên gõ "nguyen", "Nguyễn" hay "NGUYỄN" (dạng dựng sẵn hay tổ hợp) đều ra kết quả.
 //   HoTen gốc (có dấu, có hoa) vẫn giữ trên đối tượng Student để hiển thị.
-// - Ngoài họ tên đầy đủ, MỖI TỪ phía sau cũng là một khóa riêng, nên gõ "an" ra
-//   "Nguyễn Văn An":  "Nguyễn Văn An" -> "nguyen van an", "van", "an".
+// - Ngoài họ tên đầy đủ, MỖI HẬU TỐ bắt đầu từ một từ phía sau cũng là một khóa riêng, nên
+//   gõ "an", "van" hay "van an" đều ra "Nguyễn Văn An":
+//   "Nguyễn Văn An" -> "nguyen van an", "van an", "an".
 // - Con của một nút là danh sách liên kết (first-child / next-sibling) giữ TĂNG DẦN
 //   theo ký tự => DFS tiền thứ tự trả kết quả theo thứ tự chữ cái, không cần sắp lại.
 // - Nút kết thúc một khóa giữ một "ngăn" (Bucket) các Student có khóa đó. Tên tiếng Việt
@@ -30,7 +31,7 @@
 using StudentIndex.Models;
 namespace StudentIndex.Core;
 
-/// <summary>Trie tên không dấu, không phân biệt hoa thường; đánh chỉ mục cả từng từ trong tên.</summary>
+/// <summary>Trie tên không dấu, không phân biệt hoa thường; đánh chỉ mục cả mọi hậu tố theo từ của tên.</summary>
 public class NameTrie
 {
     // Một sinh viên trong ngăn, kèm khóa sắp xếp tính sẵn (dùng chung cho mọi khóa của người đó)
@@ -150,10 +151,11 @@ public class NameTrie
     internal bool IsEmpty => _root.IsDead;
 
     /// <summary>
-    /// Các khóa của một tên: họ tên đầy đủ (không dấu) + từng từ phía sau. Bỏ từ đầu
-    /// vì nó đã là tiền tố của họ tên đầy đủ. Tự tách từ, không dùng Split/LINQ.
-    /// Khóa trùng (vd. "An Bình Bình" có "binh" hai lần) chỉ giữ một, để mỗi sinh viên
-    /// nằm trong một ngăn tối đa một lần.
+    /// Các khóa của một tên: họ tên đầy đủ (không dấu) + mọi hậu tố bắt đầu từ một từ phía sau
+    /// (vd. "nguyen van an", "van an", "an"). Họ không cần khóa riêng vì nó đã là tiền tố của
+    /// họ tên đầy đủ. Tự tách từ, không dùng Split/LINQ.
+    /// Các khóa dài khác nhau nên không bao giờ trùng nhau (vd. "An Bình Bình" cho "binh binh"
+    /// và "binh"), nên mỗi sinh viên nằm trong một ngăn tối đa một lần.
     /// </summary>
     private static string[] Keys(string name)
     {
@@ -161,27 +163,12 @@ public class NameTrie
         int words = 1;
         for (int i = 0; i < full.Length; i++) if (full[i] == ' ') words++;
 
-        var keys = new string[words];          // [0] = đầy đủ, [1..] = các từ sau
+        var keys = new string[words];
         keys[0] = full;
-        int k = 1, start = -1;                 // start = -1: bỏ qua từ đầu tiên
-        for (int i = 0; i <= full.Length; i++)
-        {
-            if (i == full.Length || full[i] == ' ')
-            {
-                if (start >= 0)
-                {
-                    string word = full.Substring(start, i - start);
-                    bool dup = false;
-                    for (int j = 0; j < k && !dup; j++) dup = keys[j] == word;   // W nhỏ => O(W²) không đáng kể
-                    if (!dup) keys[k++] = word;
-                }
-                start = i + 1;
-            }
-        }
-        if (k == keys.Length) return keys;
-        var unique = new string[k];
-        for (int i = 0; i < k; i++) unique[i] = keys[i];
-        return unique;
+        int k = 1;
+        for (int i = 0; i < full.Length; i++)
+            if (full[i] == ' ') keys[k++] = full.Substring(i + 1);
+        return keys;
     }
 
     /// <summary>
